@@ -82,6 +82,7 @@ Top to bottom, scrolling as one page:
    - Assigned row: `Wed 25 Nov · 07:15`, with `65.70 kg` on the right. The owner's rows not yet in Health Connect add `· not sent yet` in `warn-text`.
    - Unassigned row (shown on every tab, in its month): a full-bleed `notice` background with square corners, the question sticker, `Mon 23 Nov · 09:12`, and `81.20 kg · Whose?`.
    - No line under the last row.
+   - Only the 5 newest rows show at first. If the month has more, a plain text row below them reads `Show N more ▾` in `text-muted` (N = hidden rows; read aloud as `Show N more`); tapping it shows the rest of the month. Switching month or person, or reopening the app, goes back to 5. Unassigned rows keep their date order, so one can be behind the pill (the notice strip still points to it).
    - Tap a row → row sheet. Swipe a row left → delete confirmation.
    - A person with no weigh-ins at all: peek sticker plus `No weigh-ins yet. Step on the scale.`
 
@@ -170,7 +171,7 @@ A single non-cancelable dialog for the phone owner, with the wave sticker, follo
 - **Y axis:** `lo` = the half-kilo at or below (min − 0.3); `step` = the smallest half-kilo ≥ ((max + 0.3) − lo) / 2, at least 0.5; gridlines at lo, lo + step and lo + 2·step, labelled with one decimal, with ` kg` on the top label only. Compare uses the same rule on the changes (all values and 0), with `+`/`−` signs.
 - **X axis:** Day, Week, Month and 3M get three labels (start, middle, end). Day: `00:00`, `12:00`, `now`. Week, Month, 3M: dates like `27 Oct`. Year gets five month labels, one per quarter plus the end.
 - **Press and slide:** the readout snaps to the nearest weigh-in by time (person view) or the nearest day (Compare), with a dashed vertical guide and a ring on the line. The page doesn't scroll while sliding.
-- **Empty range:** no line, the axis, and the search sticker above the text `No weigh-ins in this range`, centred. On Day, the run sticker above `No weigh-in yet today` instead.
+- **Empty range:** no line, the axis, and the search sticker above the text `No weigh-ins in this range`, centred. On Day, the run sticker above `No weigh-ins yet today` instead.
 - **Accessibility:** content description, e.g. `Weight trend, month. 19 weigh-ins from 65.0 to 66.8 kg. 7-day average now 65.58 kg.` Tappable elements are at least 48 dp.
 
 ### Other screens

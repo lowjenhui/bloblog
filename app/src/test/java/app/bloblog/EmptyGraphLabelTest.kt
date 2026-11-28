@@ -33,7 +33,7 @@ class EmptyGraphLabelTest {
         return views(a.findViewById<RecyclerView>(R.id.list)).filterIsInstance<TextView>().first { it.text.toString() == text }
     }
 
-    @Test fun dayLabelFitsOnOneLine() = assertEquals(1, label(Range.DAY, "No weigh-in yet today").lineCount)
+    @Test fun dayLabelFitsOnOneLine() = assertEquals(1, label(Range.DAY, "No weigh-ins yet today").lineCount)
 
     @Test fun rangeLabelFitsOnOneLine() = assertEquals(1, label(Range.MONTH, "No weigh-ins in this range").lineCount)
 }

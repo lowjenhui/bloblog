@@ -37,6 +37,7 @@ Fitbit or Google Health cloud sync, an iPhone app, delivering the partner's data
 | US-17 | I choose Colourful, Calm or Dark. | `ThemeTest`: `defaultIsColourful`, `roundTrip`, `tokensPerTheme`. `SettingsTest`: `themeChoiceSaved`, `themeChangeKeepsTabAndRange`. |
 | US-18 | I can download all weigh-ins as a CSV. | `CsvExportTest.*` (header and order, unassigned and hidden, name quoting, local time). `SettingsTest.dataRowExists`. |
 | US-19 | The blob shows up at empty states and milestones, never for weight changes. | `HomeTest`: `emptyRangeShowsSearchSticker`, `dayWithoutTodayShowsRun`. `RowActionsTest.deleteDialogHasPeek`. `LiveUpdateTest.firstWeighInMessage`. |
+| US-20 | My History shows the latest 5 weigh-ins of a month, and I can show the rest. | `HomeTest`: `historyShowsFiveThenMore`, `showMoreRevealsAll`, `fiveRowsNoButton`, `switchingMonthResetsToFive`. |
 
 ## Decisions
 
@@ -56,6 +57,7 @@ Fitbit or Google Health cloud sync, an iPhone app, delivering the partner's data
 | D-12 | Charts and history in Blob-log (reverses D-8) | The owner wants to see raw weigh-ins and trends; Fitbit shows only the last few days. The partner's weigh-ins are viewable here while Health Connect keeps only the owner's. Blob-log's database stays the record for later tagging. |
 | D-13 | Three themes: Colourful (default), Calm, Dark | Owner's decision, 2026-11-26. Chosen in Settings and applied by the app itself, ignoring the phone's dark mode. Reverses the earlier "light only". |
 | D-14 | Modes: Just me (default) / Two people | Owner's decision, 2026-11-26. The app is public, so most people use it alone. Switching back to Just me hides the second person but keeps their data. Setup doesn't ask; the "Whose?" sheet offers "Someone else uses this scale? Add them". |
+| D-15 | History shows 5 rows, then "Show N more" | Owner, 2026-11-29: "Otherwise there is just a long list of weigh-ins." One tap shows the rest of the month; it resets to 5 on any switch. |
 
 ## Backlog
 

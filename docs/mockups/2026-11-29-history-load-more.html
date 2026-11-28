@@ -1,0 +1,74 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>History: show 5, then load more</title>
+<style>
+  body { font-family: system-ui; background: #f6f5fa; margin: 24px; color: #3d2f55 }
+  .wrap { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start }
+  .opt h3 { margin: 0 0 8px; font-size: 15px }
+  .opt p { margin: 0 0 10px; font-size: 13px; color: #6b6680; max-width: 360px }
+  .phone { width: 360px; background: #fff; border-radius: 20px; box-shadow: 0 2px 14px #0003; padding: 16px 0; box-sizing: border-box }
+  .head { display: flex; justify-content: space-between; align-items: baseline; padding: 0 16px }
+  .head b { font-size: 16px } .head span { font-size: 12px; color: #6b6680 }
+  .chips { display: flex; gap: 8px; align-items: center; padding: 8px 16px; overflow: hidden }
+  .yr { font-size: 12px; color: #6b6680; margin: 0 8px }
+  .chip { height: 40px; line-height: 40px; padding: 0 16px; border-radius: 20px; background: #f1f0f4; color: #4b465c; font-size: 14px }
+  .chip.sel { background: linear-gradient(90deg, #a8f0e6, #ffc4dc); color: #3d2f55 }
+  .row { display: flex; align-items: center; min-height: 48px; padding: 0 16px; font-size: 14px; position: relative }
+  .row:not(.last)::after { content: ""; position: absolute; left: 16px; right: 16px; bottom: 0; height: 1px; background: #eceaf2 }
+  .row .t { color: #6b6680 } .row .sp { flex: 1 } .row b { font-weight: 700 }
+  .more { margin: 12px 16px 0; height: 40px; line-height: 40px; text-align: center; border-radius: 20px; background: #f1f0f4; color: #4b465c; font-size: 14px }
+  .fade { text-align: center; font-size: 12px; color: #6b6680; padding: 4px 0 0 }
+  .empty { text-align: center; padding: 8px 16px; font-size: 12px; color: #6b6680 }
+  .empty img { width: 48px; height: 48px; display: block; margin: 0 auto 8px }
+  hr { border: 0; height: 1px; background: #e3e7f5; margin: 32px 0 }
+</style>
+
+<h2>History: show 5 weigh-ins, then load more</h2>
+<p style="color:#6b6680">Phone width 360, Colourful theme. Alex, November selected (19 weigh-ins). Only the History section is shown.</p>
+
+<div class="wrap" id="opts"></div>
+
+<hr>
+<h2>Show more: how strong should it look? (2026-11-29)</h2>
+<p style="color:#6b6680">Same History, A from above. Only the control under the 5th row changes. Dashed outline = the 48 dp tap area (not drawn in the app).</p>
+<div class="wrap" id="style"></div>
+
+<hr>
+<h2>Day graph empty label</h2>
+<div class="wrap">
+  <div class="opt"><h3>Now</h3><div class="phone"><div class="empty"><img src="../stickers/blob-run.png" alt="">No weigh-in yet today</div></div></div>
+  <div class="opt"><h3>New</h3><div class="phone"><div class="empty"><img src="../stickers/blob-run.png" alt="">No weigh-ins yet today</div></div></div>
+</div>
+
+<script>
+const rows = [
+  ["Sun 29 Nov", "07:12", "65.40"], ["Sat 28 Nov", "07:40", "65.55"], ["Fri 27 Nov", "06:58", "65.60"],
+  ["Thu 26 Nov", "07:05", "65.70"], ["Wed 25 Nov", "07:15", "65.70"], ["Tue 24 Nov", "07:02", "65.85"],
+  ["Mon 23 Nov", "07:20", "65.90"], ["Sun 22 Nov", "08:01", "66.05"], ["Sat 21 Nov", "07:33", "66.10"],
+  ["Fri 20 Nov", "07:10", "66.00"],
+];
+const head = `<div class="head"><b>History</b><span>19 weigh-ins in Nov</span></div>
+  <div class="chips"><span class="yr">2026</span><span class="chip">Sep</span><span class="chip">Oct</span><span class="chip sel">Nov</span></div>`;
+const list = n => rows.slice(0, n).map((r, i) =>
+  `<div class="row${i === n - 1 ? " last" : ""}"><span>${r[0]}<span class="t"> · ${r[1]}</span></span><span class="sp"></span><b>${r[2]} kg</b></div>`).join("");
+const opts = [
+  ["Now", "All 19 rows of the month, one after another (10 drawn here).", list(10) + `<div class="fade">… 9 more rows</div>`],
+  ["A (recommended): Show the rest in one tap", "5 newest rows, then a grey pill. One tap shows every remaining row of the month. Switching month or person goes back to 5.", list(5) + `<div class="more">Show 14 more</div>`],
+  ["B: Five more per tap", "5 newest rows, then a pill that adds 5 at a time and counts down. A busy month takes 3 taps.", list(5) + `<div class="more">Show 5 more · 14 left</div>`],
+];
+document.getElementById("opts").innerHTML = opts.map(([h, p, body]) =>
+  `<div class="opt"><h3>${h}</h3><p>${p}</p><div class="phone">${head}${body}</div></div>`).join("");
+
+const tap = inner => `<div style="margin:0 8px;height:48px;display:flex;align-items:center;outline:1px dashed #c9c4d8;border-radius:6px">${inner}</div>`;
+const styles = [
+  ["Built now: filled pill", "Same fill, shape and height as the month chips.", `<div class="more">Show 14 more</div>`],
+  ["A (recommended): plain text row", "14 text-muted, lined up with the row text, ▾ after it. No fill, no line.",
+    tap(`<span style="padding-left:8px;font-size:14px;color:#6b6680">Show 14 more ▾</span>`)],
+  ["B: thin outline pill", "1 dp divider border, no fill, 40 visible inside a 48 tap area.",
+    tap(`<span style="flex:1;margin:0 8px;height:40px;line-height:38px;box-sizing:border-box;text-align:center;border:1px solid #e3e1ea;border-radius:20px;font-size:14px;color:#4b465c">Show 14 more</span>`)],
+  ["C: centred text", "As A, centred under the list.",
+    tap(`<span style="flex:1;text-align:center;font-size:14px;color:#6b6680">Show 14 more ▾</span>`)],
+];
+document.getElementById("style").innerHTML = styles.map(([h, p, ctl]) =>
+  `<div class="opt"><h3>${h}</h3><p>${p}</p><div class="phone">${head}${list(5)}<div style="margin-top:${h.startsWith("Built") ? 0 : 4}px">${ctl}</div></div></div>`).join("");
+</script>

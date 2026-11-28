@@ -111,7 +111,7 @@ class HomeTest {
         add(p, now - 3 * day, 6500)
         val a = home()
         a.range = Range.DAY; a.selectTab(p); layOut(a)
-        assertTrue(listTexts(a).contains("No weigh-in yet today"))
+        assertTrue(listTexts(a).contains("No weigh-ins yet today"))
         assertFalse(listTexts(a).contains("No weigh-ins in this range"))
         assertTrue(stickers(a.findViewById(R.id.list)).contains(R.drawable.blob_run))
     }
@@ -207,6 +207,50 @@ class HomeTest {
         assertEquals((16 * dp).toInt(), chip.paddingLeft)
         assertEquals((16 * dp).toInt(), chip.paddingRight)
         assertTrue("chip ${chip.width}x${chip.height}", chip.width >= (32 * dp).toInt())
+    }
+
+    private fun kgRows(a: MainActivity) = listTexts(a).count { it.endsWith(" kg") }
+    private fun showPill(a: MainActivity) = texts(a.findViewById(R.id.list)).first { it.text.startsWith("Show ") }
+    private fun addMonthOf(p: Long, n: Int) = repeat(n) { add(p, now - hour - it * 1000L, 6500 + it) }
+
+    @Test fun historyShowsFiveThenMore() {
+        val p = db().me()!!.id
+        addMonthOf(p, 19)
+        val t = listTexts(home())
+        assertEquals(5, t.count { it.endsWith(" kg") })
+        assertTrue(t.contains("Show 14 more ▾"))
+        assertTrue(t.contains("19 weigh-ins in ${thisMonth()}"))
+    }
+
+    @Test fun showMoreRevealsAll() {
+        val p = db().me()!!.id
+        addMonthOf(p, 19)
+        val a = home()
+        showPill(a).performClick(); layOut(a)
+        assertEquals(19, kgRows(a))
+        assertFalse(listTexts(a).any { it.startsWith("Show ") })
+    }
+
+    @Test fun fiveRowsNoButton() {
+        val p = db().me()!!.id
+        addMonthOf(p, 5)
+        val a = home()
+        assertEquals(5, kgRows(a))
+        assertFalse(listTexts(a).any { it.startsWith("Show ") })
+    }
+
+    @Test fun switchingMonthResetsToFive() {
+        val p = db().me()!!.id
+        addMonthOf(p, 8); add(p, now - 100 * day, 6600)
+        val a = home()
+        showPill(a).performClick(); layOut(a)
+        assertEquals(8, kgRows(a))
+        val other = java.time.Instant.ofEpochMilli(now - 100 * day).atZone(ZoneId.systemDefault()).month
+            .getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH)
+        texts(a.findViewById(R.id.list)).first { it.text.toString() == other }.performClick(); layOut(a)
+        texts(a.findViewById(R.id.list)).first { it.text.toString() == thisMonth() }.performClick(); layOut(a)
+        assertEquals(5, kgRows(a))
+        assertTrue(listTexts(a).contains("Show 3 more ▾"))
     }
 
     private fun compare(): MainActivity {

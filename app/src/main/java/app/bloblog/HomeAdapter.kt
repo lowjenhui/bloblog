@@ -32,6 +32,7 @@ sealed interface HomeItem {
     class Months(val months: List<YearMonth>, val selected: YearMonth) : HomeItem
     class Row(val reading: Reading, val notSent: Boolean, val last: Boolean) : HomeItem
     class WhoseRow(val reading: Reading, val last: Boolean) : HomeItem
+    class More(val count: Int) : HomeItem
     object Empty : HomeItem
 }
 
@@ -65,6 +66,7 @@ class HomeAdapter(
     private val onMonth: (YearMonth) -> Unit,
     private val onRow: (Long) -> Unit,
     private val onScrub: (Int?) -> Unit,
+    private val onMore: () -> Unit,
 ) : RecyclerView.Adapter<HomeAdapter.Holder>() {
     class Holder(v: View) : RecyclerView.ViewHolder(v)
 
@@ -89,6 +91,7 @@ class HomeAdapter(
             is HomeItem.WhoseRow -> row(c, item.reading, item.last, whose = true, notSent = false).also {
                 (box.layoutParams as RecyclerView.LayoutParams).topMargin = -c.dp(1) // covers the divider above
             }
+            is HomeItem.More -> more(c, item.count)
             HomeItem.Empty -> empty(c)
         })
     }
@@ -159,7 +162,7 @@ class HomeAdapter(
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }, LinearLayout.LayoutParams(c.dp(48), c.dp(48)))
                 // Own width: the default (match parent) squeezed it to the 48 dp sticker, one word per line.
-                addView(text(c, if (day) "No weigh-in yet today" else "No weigh-ins in this range", 12f, R.attr.bl_textMuted),
+                addView(text(c, if (day) "No weigh-ins yet today" else "No weigh-ins in this range", 12f, R.attr.bl_textMuted),
                     LinearLayout.LayoutParams(-2, -2))
             }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         }
@@ -172,6 +175,14 @@ class HomeAdapter(
             if (line >= 0) setSpan(ForegroundColorSpan(c.token(g.person.lineAttr())), line, line + 1, 0)
         }
         addView(text(c, span, 12f, R.attr.bl_textMuted).apply { setPadding(c.dp(12), c.dp(8), c.dp(12), 0) })
+    }
+
+    private fun more(c: Context, n: Int) = text(c, "Show $n more ▾", 14f, R.attr.bl_textMuted).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(c.dp(16), 0, c.dp(16), 0)
+        contentDescription = "Show $n more"
+        layoutParams = FrameLayout.LayoutParams(-1, c.dp(48))
+        setOnClickListener { onMore() }
     }
 
     private fun historyHeader(c: Context, h: HomeItem.HistoryHeader) = LinearLayout(c).apply {

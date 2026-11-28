@@ -133,8 +133,10 @@ class MainActivity : ComponentActivity() {
         hcConnected = hcAvailable && HealthConnect.hasPermission(this)
     }
 
+    private var showAllRows = false
+
     internal fun selectTab(personId: Long) {
-        tab = personId; month = null
+        tab = personId; month = null; showAllRows = false
         if (personId == -1L && range == Range.DAY) range = Range.WEEK // Compare has no Day pill
         render()
     }
@@ -164,7 +166,7 @@ class MainActivity : ComponentActivity() {
             val pts = people.map { q -> db.readingsFor(q.id, from - 7 * 86_400_000L, now + 1).map { Pt(it.takenAt, it.weightCentiKg) }
                 .let { l -> if (l.any { it.at >= from }) l else emptyList() } }
             val series = pts.map { compareSeries(it, from, now, zone) }
-            keepScroll(list, HomeAdapter(listOf(HomeItem.Compare(range, people, pts, series, from, zone)), { range = it; render() }, {}, {}, {}))
+            keepScroll(list, HomeAdapter(listOf(HomeItem.Compare(range, people, pts, series, from, zone)), { range = it; render() }, {}, {}, {}, {}))
             return
         }
         if (p == null) { list.adapter = null; return }
@@ -183,16 +185,19 @@ class MainActivity : ComponentActivity() {
             val rows = db.historyMonth(p.id, m, zone)
             items.add(HomeItem.HistoryHeader(rows.count { it.personId != null }, m))
             items.add(HomeItem.Months(months, m))
-            rows.forEachIndexed { i, r ->
-                val last = i == rows.lastIndex
+            val shown = if (showAllRows) rows else rows.take(5)
+            shown.forEachIndexed { i, r ->
+                val last = i == shown.lastIndex
                 items.add(if (r.personId == null) HomeItem.WhoseRow(r, last) else HomeItem.Row(r, p.isMe && !r.written, last))
             }
+            if (shown.size < rows.size) items.add(HomeItem.More(rows.size - shown.size))
         }
         keepScroll(list, HomeAdapter(items,
             onRange = { range = it; render() },
-            onMonth = { month = it; render() },
+            onMonth = { month = it; showAllRows = false; render() },
             onRow = rows::openRowSheet,
-            onScrub = { showHeadline(db, p, it) }))
+            onScrub = { showHeadline(db, p, it) },
+            onMore = { showAllRows = true; render() }))
     }
 
     /** A new adapter would otherwise send the list back to the top. */
