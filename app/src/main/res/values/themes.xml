@@ -43,6 +43,7 @@
         <item name="bl_toastStroke">#00000000</item>
         <item name="bl_scrim">#663d2f55</item>
     </style>
+    <style name="Theme.Bloblog.Starting" parent="Theme.Bloblog.Colourful"/>
     <style name="Theme.Bloblog.Calm" parent="Theme.Material3.Light.NoActionBar">
         <item name="android:windowBackground">#ffffff</item>
         <item name="colorPrimary">#1f2430</item>

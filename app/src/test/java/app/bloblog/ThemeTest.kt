@@ -4,10 +4,12 @@ import android.content.Context
 import android.view.ContextThemeWrapper
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -22,6 +24,20 @@ class ThemeTest {
     @Test fun roundTrip() {
         ThemePrefs.set(context, AppTheme.DARK)
         assertEquals(AppTheme.DARK, ThemePrefs.get(context))
+    }
+
+    @Test fun matchPhoneFollowsNight() {
+        ThemePrefs.setMatchPhone(context, true); ThemePrefs.setLightTheme(context, AppTheme.CALM)
+        RuntimeEnvironment.setQualifiers("+notnight")
+        assertEquals(AppTheme.CALM, ThemePrefs.get(context))
+        RuntimeEnvironment.setQualifiers("+night")
+        assertEquals(AppTheme.DARK, ThemePrefs.get(context))
+    }
+
+    @Test fun fixedChoiceTurnsMatchOff() {
+        ThemePrefs.setMatchPhone(context, true)
+        ThemePrefs.set(context, AppTheme.DARK)
+        assertFalse(ThemePrefs.matchPhone(context))
     }
 
     @Test fun tokensPerTheme() {

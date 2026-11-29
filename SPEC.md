@@ -48,7 +48,7 @@ No schema change in v0.3.
 - `person(id, name, startWeightKg, isMe)`: one or two rows. Exactly one has `isMe = true`. A person's order (and so their colour) comes from the order they were added; the first is the owner.
 - `reading(id, takenAt, weightKg, rawHex, personId nullable, writtenToHealthConnect)`. The app reads `writtenToHealthConnect` as `Reading.written`.
 - `settings(scaleId)`
-- `SharedPreferences` `"settings"`: `"theme"` (Colourful, Calm or Dark; default Colourful) and `"people_mode"` (Just me or Two people).
+- `SharedPreferences` `"settings"`: `"theme"` (Colourful, Calm or Dark; default Colourful), `"match_phone"` (default off), `"light_theme"` (Colourful or Calm, used while Match phone is on; default Colourful) and `"people_mode"` (Just me or Two people).
 - Month chips, counts, 7-day averages and Compare values are computed from `reading` and `person`.
 
 ## Screens and messages (exact text)
@@ -82,7 +82,7 @@ Top to bottom, scrolling as one page:
    - Assigned row: `Wed 25 Nov · 07:15`, with `65.70 kg` on the right. The owner's rows not yet in Health Connect add `· not sent yet` in `warn-text`.
    - Unassigned row (shown on every tab, in its month): a full-bleed `notice` background with square corners, the question sticker, `Mon 23 Nov · 09:12`, and `81.20 kg · Whose?`.
    - No line under the last row.
-   - Only the 5 newest rows show at first. If the month has more, a plain text row below them reads `Show N more ▾` in `text-muted` (N = hidden rows; read aloud as `Show N more`); tapping it shows the rest of the month. Switching month or person, or reopening the app, goes back to 5. Unassigned rows keep their date order, so one can be behind the pill (the notice strip still points to it).
+   - Only the 5 newest rows show at first. If the month has more, a plain text row below them reads `Show N more ▾` in `text-muted` (N = hidden rows, including `Whose?` rows, so it can be one more than the header count suggests; read aloud as `Show N more`); tapping it shows the rest of the month. Switching month or person, or reopening the app, goes back to 5. Unassigned rows keep their date order, so one can be behind the pill (the notice strip still points to it).
    - Tap a row → row sheet. Swipe a row left → delete confirmation.
    - A person with no weigh-ins at all: peek sticker plus `No weigh-ins yet. Step on the scale.`
 
@@ -118,7 +118,8 @@ The title is `Settings`. Three sections, **People**, **Appearance** then **Data*
 - Add person → the same dialog, titled `Add person`. After saving, unassigned weigh-ins are matched to the new person (rule 3), then the message `Matched 6 earlier weigh-ins to Sam Lee` shows (none if 0).
 
 **Appearance**
-- Three radio rows, one selected, each with three colour dots for that theme:
+- Four radio rows, one selected. First `Match phone`: `Light by day, Dark when the phone is in dark mode`, with one half-white, half-dark dot. While it is chosen, a line under it reads `Light theme:` with two chips, `Colourful` and `Calm` (the chosen one filled `owner-tint`). The app then shows Dark when the phone is in dark mode, else that light theme, and switches when the phone does.
+- Then three rows, each with three colour dots for that theme (choosing one turns Match phone off):
   - `Colourful`: `Blob colours and a soft gradient`
   - `Calm`: `Neutral greys with soft blob colours`
   - `Dark`: `Easy on the eyes at night`
@@ -161,7 +162,9 @@ A single non-cancelable dialog for the phone owner, with the wave sticker, follo
 - Default: a new install is Just me. An existing install that already has two people starts as Two people.
 - **Just me:** Home has no person chips and no Compare. ⚙ sits at the right end of the pinned headline. Headline label line 1 still shows the owner's name. Assignment (rule 3) considers only the owner; a hidden second person never claims weigh-ins.
 - **Two people:** everything above applies as written.
-- **Switching:** Just me → Two people with no second person opens the Add person dialog; `Cancel` leaves the mode on Just me. With a hidden second person, they reappear with all their data and the backfill runs for them. Two people → Just me keeps the second person and their data but hides them: no tab, no Compare, not considered by assignment. New weigh-ins near their weight are held as "Whose?". If Compare or their tab was open, Home switches to the owner's tab.
+- **Switching:** Just me → Two people with no second person opens the Add person dialog; `Cancel` leaves the mode on Just me. With a hidden second person, they reappear with all their data and the backfill runs for them. Two people → Just me with a second person first asks, in a dialog with the question sticker above the title `Switch to Just me?`: `<name>'s weigh-ins will be held back, and you'll be asked "Whose?" for each one. Their weigh-ins so far are kept.` with `Cancel` / `Switch` (`Cancel` or back changes nothing). Switching keeps the second person and their data but hides them: no tab, no Compare, not considered by assignment. New weigh-ins near their weight are held as "Whose?". If Compare or their tab was open, Home switches to the owner's tab.
+
+- **Capture log:** each saved weigh-in logs one line (`adb logcat -s Bloblog`) with its weight, the mode, each considered person's reference weight and the result, e.g. `saved 80.80 kg · mode DUO · refs Alex 66.17, Sam Lee 82.10 → Sam Lee`.
 
 ### Graph rules
 
@@ -207,4 +210,4 @@ A single non-cancelable dialog for the phone owner, with the wave sticker, follo
 6. **Two scales or a neighbour's scale:** the filter on the scale ID ignores other scales. Re-pairing is only possible from Settings.
 7. **Bluetooth toggled off and on:** the background scan may stop until Blob-log is reopened or the phone restarts. This is untested.
 8. **Android 12+ only** (minSdk 31). Is the owner's phone on Android 12 or later?
-9. **Cold-start flash (Dark):** on Android 13+ the system remembers the chosen theme for the starting window. On Android 12 (API 31–32) a Dark user sees a white starting window for a moment on a cold start.
+9. **Cold-start flash (Dark):** on Android 13+ the system remembers the chosen theme for the starting window. On Android 12 (API 31–32) a Dark or Match phone user sees a white starting window for a moment on a cold start.

@@ -64,6 +64,18 @@ class SettingsTest {
         assertEquals(AppTheme.DARK, ThemePrefs.get(context))
     }
 
+    @Test fun matchPhoneShowsLightChips() {
+        Db(context).addPerson("Alex", 6500, true)
+        assertNull(text(root(settings()), "Light theme:"))
+        (text(root(settings()), "Match phone")!!.parent.parent as View).performClick()
+        assertEquals(true, ThemePrefs.matchPhone(context))
+        val r = root(settings())
+        assertNotNull(text(r, "Light theme:"))
+        // the chip sits above the Calm theme row, so it is the first "Calm"
+        views(r).first { (it as? TextView)?.text?.toString() == "Calm" }.performClick()
+        assertEquals(AppTheme.CALM, ThemePrefs.lightTheme(context))
+    }
+
     @Test fun themeChangeKeepsTabAndRange() {
         Db(context).addPerson("Alex", 6500, true); Db(context).addPerson("Sam Lee", 5500, false)
         val jing = Db(context).people().last().id
@@ -90,5 +102,27 @@ class SettingsTest {
     @Test fun dataRowExists() {
         val r = root(settings())
         assertNotNull(text(r, "Data")); assertNotNull(text(r, "Download weigh-ins (CSV)")); assertNotNull(text(r, "Everyone's weigh-ins, one row each."))
+    }
+
+    private fun justMeTapped(): android.app.Dialog {
+        Db(context).addPerson("Alex", 6500, true); Db(context).addPerson("Sam Lee", 5500, false)
+        ModePrefs.set(context, PeopleMode.DUO)
+        text(root(settings()), "Just me")!!.performClick()
+        return ShadowDialog.getLatestDialog()
+    }
+
+    @Test fun justMeAsksFirst() {
+        val d = justMeTapped()
+        assertNotNull(text(d.window!!.decorView, "Switch to Just me?"))
+        assertEquals(PeopleMode.DUO, ModePrefs.get(context, Db(context)))
+        d.findViewById<View>(android.R.id.button2).performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(PeopleMode.DUO, ModePrefs.get(context, Db(context)))
+    }
+
+    @Test fun justMeSwitchConfirmed() {
+        justMeTapped().findViewById<View>(android.R.id.button1).performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(PeopleMode.SOLO, ModePrefs.get(context, Db(context)))
     }
 }

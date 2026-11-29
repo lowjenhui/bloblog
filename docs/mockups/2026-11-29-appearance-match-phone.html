@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Appearance: match phone</title>
+<style>
+  body { margin: 0; padding: 16px; background: #f3f1f7; font-family: system-ui, sans-serif; color: #3d2f55; }
+  h1 { font-size: 18px; margin: 0 0 4px; } p.lead { margin: 0 0 16px; color: #6b6680; font-size: 14px; }
+  .wrap { display: flex; flex-wrap: wrap; gap: 20px; }
+  .col { width: 360px; max-width: 100%; }
+  .tag { font-weight: 700; font-size: 15px; margin-bottom: 6px; }
+  .tag span { font-weight: 400; color: #6b6680; font-size: 13px; }
+  .phone { background: #fff; border-radius: 20px; padding: 20px 16px; box-shadow: 0 1px 4px #0002; }
+  .dark.phone { background: #16131d; color: #f1eef7; }
+  .sec { font-size: 16px; font-weight: 700; margin: 0 0 4px; }
+  .row { display: flex; align-items: center; padding: 12px 0; gap: 12px; }
+  .radio { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #6b6680; box-sizing: border-box; flex: none; }
+  .radio.on { border-color: #3fe3f2; background: radial-gradient(#3fe3f2 0 4px, transparent 5px); }
+  .dark .radio { border-color: #a9a3b8; } .dark .radio.on { border-color: #5fd8e8; background: radial-gradient(#5fd8e8 0 4px, transparent 5px); }
+  .lines { flex: 1; } .name { font-size: 16px; } .desc { font-size: 12px; color: #6b6680; } .dark .desc { color: #a9a3b8; }
+  .dot { width: 16px; height: 16px; border-radius: 50%; border: 1px solid #eceaf2; box-sizing: border-box; flex: none; margin-left: -8px; }
+  .half { width: 16px; height: 16px; border-radius: 50%; flex: none; margin-left: -8px; background: linear-gradient(90deg, #fff 50%, #16131d 50%); border: 1px solid #a9a3b8; box-sizing: border-box; }
+  .sub { display: flex; gap: 8px; margin: -4px 0 8px 30px; align-items: center; font-size: 13px; color: #6b6680; }
+  .dark .sub { color: #a9a3b8; }
+  .chip { padding: 0 14px; height: 32px; line-height: 32px; border-radius: 16px; border: 1px solid #eceaf2; font-size: 13px; color: #3d2f55; }
+  .chip.on { background: #dcfaff; border-color: #3fe3f2; font-weight: 600; }
+  .dark .chip { border-color: #2f2a3a; color: #f1eef7; } .dark .chip.on { background: #1d3a40; border-color: #5fd8e8; }
+  .note { font-size: 12px; color: #6b6680; margin-top: 8px; } .dark .note { color: #a9a3b8; }
+  .why { font-size: 13px; color: #6b6680; margin-top: 8px; }
+</style></head><body>
+<h1>Settings → Appearance: match the phone</h1>
+<p class="lead">Phone width (360 px). The People and Data sections above and below don't change.</p>
+<div class="wrap">
+
+<div class="col"><div class="tag">Now <span>baseline</span></div>
+<div class="phone"><div class="sec">Appearance</div>
+  <div class="row"><div class="radio on"></div><div class="lines"><div class="name">Colourful</div><div class="desc">Blob colours and a soft gradient</div></div><div class="dot" style="background:#3fe3f2;margin:0"></div><div class="dot" style="background:#7fdcef;margin-left:4px"></div><div class="dot" style="background:#ffb3cd;margin-left:4px"></div></div>
+  <div class="row"><div class="radio"></div><div class="lines"><div class="name">Calm</div><div class="desc">Neutral greys with soft blob colours</div></div><div class="dot" style="background:#c4ecf0;margin:0"></div><div class="dot" style="background:#b5dde3;margin-left:4px"></div><div class="dot" style="background:#ecc0d0;margin-left:4px"></div></div>
+  <div class="row"><div class="radio"></div><div class="lines"><div class="name">Dark</div><div class="desc">Easy on the eyes at night</div></div><div class="dot" style="background:#5fd8e8;margin:0"></div><div class="dot" style="background:#2f8f9c;margin-left:4px"></div><div class="dot" style="background:#a3576f;margin-left:4px"></div></div>
+</div></div>
+
+<div class="col"><div class="tag">A (recommended) <span>a "Match phone" row, then pick the light theme</span></div>
+<div class="phone"><div class="sec">Appearance</div>
+  <div class="row"><div class="radio on"></div><div class="lines"><div class="name">Match phone</div><div class="desc">Light by day, Dark when the phone is in dark mode</div></div><div class="half" style="margin:0"></div></div>
+  <div class="sub">Light theme: <span class="chip on">Colourful</span><span class="chip">Calm</span></div>
+  <div class="row"><div class="radio"></div><div class="lines"><div class="name">Colourful</div><div class="desc">Blob colours and a soft gradient</div></div><div class="dot" style="background:#3fe3f2;margin:0"></div><div class="dot" style="background:#7fdcef;margin-left:4px"></div><div class="dot" style="background:#ffb3cd;margin-left:4px"></div></div>
+  <div class="row"><div class="radio"></div><div class="lines"><div class="name">Calm</div><div class="desc">Neutral greys with soft blob colours</div></div><div class="dot" style="background:#c4ecf0;margin:0"></div><div class="dot" style="background:#b5dde3;margin-left:4px"></div><div class="dot" style="background:#ecc0d0;margin-left:4px"></div></div>
+  <div class="row"><div class="radio"></div><div class="lines"><div class="name">Dark</div><div class="desc">Easy on the eyes at night</div></div><div class="dot" style="background:#5fd8e8;margin:0"></div><div class="dot" style="background:#2f8f9c;margin-left:4px"></div><div class="dot" style="background:#a3576f;margin-left:4px"></div></div>
+</div>
+<div class="why">The chips only show while Match phone is chosen. Covers both Colourful and Calm users. One more line of UI.</div></div>
+
+<div class="col"><div class="tag">B <span>a "Match phone" row, always Colourful + Dark</span></div>
+<div class="phone"><div class="sec">Appearance</div>
+  <div class="row"><div class="radio on"></div><div class="lines"><div class="name">Match phone</div><div class="desc">Colourful by day, Dark when the phone is in dark mode</div></div><div class="half" style="margin:0"></div></div>
+  <div class="row"><div class="radio"></div><div class="lines"><div class="name">Colourful</div><div class="desc">Blob colours and a soft gradient</div></div><div class="dot" style="background:#3fe3f2;margin:0"></div><div class="dot" style="background:#7fdcef;margin-left:4px"></div><div class="dot" style="background:#ffb3cd;margin-left:4px"></div></div>
+  <div class="row"><div class="radio"></div><div class="lines"><div class="name">Calm</div><div class="desc">Neutral greys with soft blob colours</div></div><div class="dot" style="background:#c4ecf0;margin:0"></div><div class="dot" style="background:#b5dde3;margin-left:4px"></div><div class="dot" style="background:#ecc0d0;margin-left:4px"></div></div>
+  <div class="row"><div class="radio"></div><div class="lines"><div class="name">Dark</div><div class="desc">Easy on the eyes at night</div></div><div class="dot" style="background:#5fd8e8;margin:0"></div><div class="dot" style="background:#2f8f9c;margin-left:4px"></div><div class="dot" style="background:#a3576f;margin-left:4px"></div></div>
+</div>
+<div class="why">Simplest. Calm users can't use it.</div></div>
+
+<div class="col"><div class="tag">A, phone in dark mode <span>same screen at night</span></div>
+<div class="phone dark"><div class="sec">Appearance</div>
+  <div class="row"><div class="radio on"></div><div class="lines"><div class="name">Match phone</div><div class="desc">Light by day, Dark when the phone is in dark mode</div></div><div class="half" style="margin:0"></div></div>
+  <div class="sub">Light theme: <span class="chip on">Colourful</span><span class="chip">Calm</span></div>
+  <div class="row"><div class="radio"></div><div class="lines"><div class="name">Colourful</div><div class="desc">Blob colours and a soft gradient</div></div><div class="dot" style="background:#3fe3f2;margin:0;border-color:#2f2a3a"></div><div class="dot" style="background:#7fdcef;margin-left:4px;border-color:#2f2a3a"></div><div class="dot" style="background:#ffb3cd;margin-left:4px;border-color:#2f2a3a"></div></div>
+  <div class="row"><div class="radio"></div><div class="lines"><div class="name">Calm</div><div class="desc">Neutral greys with soft blob colours</div></div><div class="dot" style="background:#c4ecf0;margin:0;border-color:#2f2a3a"></div><div class="dot" style="background:#b5dde3;margin-left:4px;border-color:#2f2a3a"></div><div class="dot" style="background:#ecc0d0;margin-left:4px;border-color:#2f2a3a"></div></div>
+  <div class="row"><div class="radio"></div><div class="lines"><div class="name">Dark</div><div class="desc">Easy on the eyes at night</div></div><div class="dot" style="background:#5fd8e8;margin:0;border-color:#2f2a3a"></div><div class="dot" style="background:#2f8f9c;margin-left:4px;border-color:#2f2a3a"></div><div class="dot" style="background:#a3576f;margin-left:4px;border-color:#2f2a3a"></div></div>
+</div></div>
+
+</div></body></html>

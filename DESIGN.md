@@ -6,7 +6,7 @@ The tone is **fun, not loud**: white or dark surfaces, colours taken from the bl
 
 ## Themes
 
-The user picks one theme in **Settings → Appearance**. The choice is saved on the phone. It doesn't follow the phone's dark mode.
+The user picks one theme in **Settings → Appearance**. The choice is saved on the phone. It follows the phone's dark mode only when `Match phone` is chosen (Dark at night, Colourful or Calm by day).
 
 | Theme | Mood | Default |
 |---|---|---|
@@ -91,7 +91,7 @@ Intentional exceptions: the "Whose?" row sits **−1** above its slot so it cove
 
 - **Solo mode (Just me):** no person chips and no Compare. ⚙ (40 × 40, `surface-grey`) sits at the right end of the pinned headline.
 - **Segmented control** ("Who weighs in?"): a full-width `surface-grey` track with no inner padding, two 40-tall segments with 14 text; the selected one is `select` / `on-select`, like the range pills.
-- **Settings** (from ⚙): a `Settings` title, then a **People** section (as before) and an **Appearance** section: three radio rows, `Colourful` / `Calm` / `Dark`, each with a one-line description and three 16 dp colour dots ringed with a 1 dp `#8a8599` outline, so they show on any background.
+- **Settings** (from ⚙): a `Settings` title, then a **People** section (as before) and an **Appearance** section: a `Match phone` row (one half-white, half-dark dot; while chosen, a `Light theme:` line with `Colourful` / `Calm` chips), then three radio rows, `Colourful` / `Calm` / `Dark`, each with a one-line description and three 16 dp colour dots ringed with a 1 dp `#8a8599` outline, so they show on any background.
 
 - **Person chips:** 40 tall, fully rounded and equal width, followed by a 40 × 40 round ⚙. Selected uses the gradient with `text`; unselected uses `surface-grey` / `on-grey`. The third chip is **Compare**.
 - **Range pills:** a full-width `surface-grey` track with no inner padding. Each segment is 40 tall, and the selected one is `select` with `text`. Compare has no Day.

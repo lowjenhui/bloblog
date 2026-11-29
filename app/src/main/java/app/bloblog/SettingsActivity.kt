@@ -12,6 +12,7 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -77,9 +78,11 @@ class SettingsActivity : ComponentActivity() {
             else "Weigh-ins are matched to the closest person. Only the person marked (Me) is sent to Health Connect.", 12f, R.attr.bl_textMuted), lp(top = 12))
 
         col.addView(text("Appearance", 16f, R.attr.bl_text, bold = true), lp(top = 32))
-        val current = ThemePrefs.get(this)
+        val match = ThemePrefs.matchPhone(this)
+        col.addView(themeRow(null, "Match phone", "Light by day, Dark when the phone is in dark mode", match))
+        if (match) col.addView(lightChips())
         for ((t, desc) in listOf(AppTheme.COLOURFUL to "Blob colours and a soft gradient", AppTheme.CALM to "Neutral greys with soft blob colours", AppTheme.DARK to "Easy on the eyes at night")) {
-            col.addView(themeRow(t, desc, t == current))
+            col.addView(themeRow(t, t.name.lowercase().replaceFirstChar { it.uppercase() }, desc, !match && t == ThemePrefs.get(this)))
         }
 
         col.addView(text("Data", 16f, R.attr.bl_text, bold = true), lp(top = 32))
@@ -111,12 +114,35 @@ class SettingsActivity : ComponentActivity() {
 
     /** Spec §5.8 "Switching". */
     private fun switchTo(m: PeopleMode, db: Db) {
-        if (m == PeopleMode.SOLO) { ModePrefs.set(this, m); return render() }
+        if (m == PeopleMode.SOLO) {
+            val second = db.people().firstOrNull { !it.isMe } ?: run { ModePrefs.set(this, m); return render() }
+            return confirmSolo(second.name)
+        }
         if (db.people().size < 2) return editPerson(null) // Cancel leaves Just me
         ModePrefs.set(this, m)
         val second = db.people().first { !it.isMe }
         db.backfill(second.id).takeIf { it > 0 }?.let { rows.showMatched(it, second.name) }
         render()
+    }
+
+    private fun confirmSolo(name: String) {
+        val title = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(24), dp(24), 0)
+            addView(ImageView(this@SettingsActivity).apply {
+                setImageResource(R.drawable.blob_question); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(dp(56), dp(56)))
+            addView(TextView(this@SettingsActivity, null, 0, com.google.android.material.R.style.MaterialAlertDialog_Material3_Title_Text).apply { text = "Switch to Just me?" })
+        }
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setCustomTitle(title)
+            .setMessage("$name's weigh-ins will be held back, and you'll be asked \"Whose?\" for each one. Their weigh-ins so far are kept.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Switch") { _, _ -> ModePrefs.set(this, PeopleMode.SOLO); render() }
+            .show()
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).apply {
+            fill(R.attr.bl_select, 20); setTextColor(token(R.attr.bl_onSelect))
+        }
     }
 
     private fun personRow(p: Person, startCenti: Int, hcAvailable: Boolean): View {
@@ -140,16 +166,18 @@ class SettingsActivity : ComponentActivity() {
         return row
     }
 
-    private fun themeRow(t: AppTheme, desc: String, selected: Boolean): View {
+    /** [t] null is the Match phone row. */
+    private fun themeRow(t: AppTheme?, title: String, desc: String, selected: Boolean): View {
         val row = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(12), 0, dp(12))
-            setOnClickListener { ThemePrefs.set(this@SettingsActivity, t); recreate() }
+            setOnClickListener { if (t == null) ThemePrefs.setMatchPhone(this@SettingsActivity, true) else ThemePrefs.set(this@SettingsActivity, t); recreate() }
         }
         row.addView(RadioButton(this).apply { isChecked = selected; isClickable = false })
         val lines = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        lines.addView(text(t.name.lowercase().replaceFirstChar { it.uppercase() }, 16f, R.attr.bl_text))
+        lines.addView(text(title, 16f, R.attr.bl_text))
         lines.addView(text(desc, 12f, R.attr.bl_textMuted))
         row.addView(lines, LinearLayout.LayoutParams(0, -2, 1f))
+        if (t == null) { row.addView(halfDot(), LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginStart = dp(4) }); return row }
         val themed = ContextThemeWrapper(this, t.style) // dots show that theme's colours on any background
         for (attr in listOf(R.attr.bl_select, R.attr.bl_ownerDot, R.attr.bl_secondDot)) {
             row.addView(View(this).apply {
@@ -160,6 +188,31 @@ class SettingsActivity : ComponentActivity() {
             }, LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginStart = dp(4) })
         }
         return row
+    }
+
+    /** Left half white, right half Dark's background: the Light and Dark themes in one dot. */
+    private fun halfDot() = object : View(this) {
+        private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            val w = dp(1).toFloat(); val r = android.graphics.RectF(w / 2, w / 2, width - w / 2, height - w / 2)
+            p.style = android.graphics.Paint.Style.FILL
+            p.color = 0xFFFFFFFF.toInt(); canvas.drawArc(r, 90f, 180f, true, p)
+            p.color = 0xFF16131D.toInt(); canvas.drawArc(r, -90f, 180f, true, p)
+            p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = w; p.color = token(R.attr.bl_divider)
+            canvas.drawOval(r, p)
+        }
+    }
+
+    private fun lightChips() = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        addView(text("Light theme:", 13f, R.attr.bl_textMuted), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(30); marginEnd = dp(8) })
+        for (t in listOf(AppTheme.COLOURFUL, AppTheme.CALM)) {
+            addView(text(t.name.lowercase().replaceFirstChar { it.uppercase() }, 14f, R.attr.bl_text).apply {
+                gravity = Gravity.CENTER; setPadding(dp(16), 0, dp(16), 0)
+                fill(if (t == ThemePrefs.lightTheme(this@SettingsActivity)) R.attr.bl_ownerTint else R.attr.bl_divider, 16, inset = true)
+                setOnClickListener { ThemePrefs.setLightTheme(this@SettingsActivity, t); recreate() }
+            }, LinearLayout.LayoutParams(-2, dp(48)).apply { marginEnd = dp(8) })
+        }
     }
 
     private fun editPerson(p: Person?) = personDialog(p, onSaved = { n, matched ->

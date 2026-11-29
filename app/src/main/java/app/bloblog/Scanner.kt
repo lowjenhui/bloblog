@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+import java.util.Locale
 
 const val ACTION_READING_SAVED = "app.bloblog.READING_SAVED"
 
@@ -74,14 +75,22 @@ class ScanReceiver : BroadcastReceiver() {
 /** Saves, assigns and (for the owner) sends one weigh-in. Returns the reading id, or null if it was not saved. */
 suspend fun handleWeighIn(context: Context, db: Db, p: ScalePacket, raw: ByteArray, nowMs: Long, hc: HcPort = hcPort(context)): Long? {
     val id = db.saveIfNew(p, nowMs, raw) ?: return null
-    Log.i("Bloblog", "saved ${p.weightCentiKg / 100.0} kg")
-    val personId = assign(p.weightCentiKg, db.refs(nowMs, ModePrefs.get(context, db)))
+    val mode = ModePrefs.get(context, db)
+    val refs = db.refs(nowMs, mode)
+    val personId = assign(p.weightCentiKg, refs)
+    Log.i("Bloblog", captureLog(p.weightCentiKg, mode, refs, db.people().associate { it.id to it.name }, personId))
     db.setPerson(id, personId)
     val reading = db.reading(id) ?: return null
     if (personId == null) Notifications.unassigned(context, reading)
     else HealthConnect.lock.withLock { HealthConnect.writeIfDue(context, hc, id) }
     context.sendBroadcast(Intent(ACTION_READING_SAVED).setPackage(context.packageName).putExtra(Notifications.EXTRA_READING_ID, id))
     return id
+}
+
+internal fun captureLog(weightCentiKg: Int, mode: PeopleMode, refs: Map<Long, Int>, names: Map<Long, String>, personId: Long?): String {
+    fun kg(centi: Int) = "%.2f".format(Locale.ROOT, centi / 100.0)
+    val shown = refs.toSortedMap().entries.joinToString(", ") { "${names[it.key]} ${kg(it.value)}" }
+    return "saved ${kg(weightCentiKg)} kg · mode $mode · refs $shown → ${personId?.let { names[it] } ?: "unassigned"}"
 }
 
 /** System-held scans don't survive a reboot or an app update, so re-register them. */
