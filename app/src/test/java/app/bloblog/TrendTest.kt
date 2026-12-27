@@ -70,4 +70,19 @@ class TrendTest {
         val m = listOf(YearMonth.of(2026, 11), YearMonth.of(2026, 12), YearMonth.of(2027, 1))
         assertEquals(listOf(2026 to listOf(m[0], m[1]), 2027 to listOf(m[2])), monthChipGroups(m))
     }
+
+    @Test fun goalTexts() {
+        assertEquals("Goal 63.00 kg \u00b7 average 2.58 kg above", goalText(6300, 65.58))
+        assertEquals("Goal 63.00 kg \u00b7 average 0.40 kg below", goalText(6300, 62.6))
+        for (avg in listOf(63.0, 63.04, 62.96, 63.05, 62.95)) assertEquals("Goal 63.00 kg \u00b7 average at goal", goalText(6300, avg))
+        assertEquals("Goal 63.00 kg \u00b7 average 0.06 kg above", goalText(6300, 63.06))
+        assertEquals("Goal 63.00 kg", goalText(6300, null))
+    }
+
+    @Test fun goalAxisRule() {
+        assertEquals(Axis(62.5, 65.0, 67.5), axisWithGoal(listOf(65.0, 66.8), 63.0))
+        assertEquals(null, axisWithGoal(listOf(65.8, 66.2), 63.0))
+        // inside the axis, even within the padding of an edge: nothing moves
+        for (goal in listOf(64.5, 64.6, 66.0, 67.5)) assertEquals(Axis(64.5, 66.0, 67.5), axisWithGoal(listOf(65.0, 66.8), goal))
+    }
 }

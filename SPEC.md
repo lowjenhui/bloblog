@@ -8,7 +8,7 @@ A sideloaded Android app (Kotlin) on the owner's phone. It catches weigh-ins fro
 
 ## Build status (v0.3.1)
 
-Done since v0.3.1: restoring weigh-ins from a downloaded CSV file (the download gained four columns for it), scale pairing and the Find your scale screen, a 15-minute check that keeps listening, and the Scale section in Settings with the last weigh-in caught. Still to do on the phone: that listening comes back after Bluetooth is toggled. Done in v0.3.1: blob moments (empty-range and Day stickers, a peek on the delete dialog, a cheer on a first weigh-in), a CSV download of all weigh-ins in Settings → Data, and year dividers in the History month chips. Done in v0.3: the redesigned Home (person view with trend graph and History, Compare, Settings with People and Appearance, row sheet, delete confirmation, snackbars, live updates), three themes, Just me / Two people modes, and rules 2–7 with the new rule 3. The owner is set up first; the second person is added in Settings, and their readings stay in Blob-log only. Not done: delivering the second person's data anywhere else (PRD D-11). Still to do: the on-phone checks in the design spec §10 (scrolling with the pinned headline, press-and-slide, swipe-to-delete, a live snackbar, adding Sam Lee with backfill, that Health Connect never receives the second person's data).
+Built since, not yet tried on a phone (docs/PHONE-TESTS.md): a goal weight per person, and tags and a note on each weigh-in. Done since v0.3.1: restoring weigh-ins from a downloaded CSV file (the download gained four columns for it), scale pairing and the Find your scale screen, a 15-minute check that keeps listening, and the Scale section in Settings with the last weigh-in caught. Still to do on the phone: that listening comes back after Bluetooth is toggled. Done in v0.3.1: blob moments (empty-range and Day stickers, a peek on the delete dialog, a cheer on a first weigh-in), a CSV download of all weigh-ins in Settings → Data, and year dividers in the History month chips. Done in v0.3: the redesigned Home (person view with trend graph and History, Compare, Settings with People and Appearance, row sheet, delete confirmation, snackbars, live updates), three themes, Just me / Two people modes, and rules 2–7 with the new rule 3. The owner is set up first; the second person is added in Settings, and their readings stay in Blob-log only. Not done: delivering the second person's data anywhere else (PRD D-11). Still to do: the on-phone checks in the design spec §10 (scrolling with the pinned headline, press-and-slide, swipe-to-delete, a live snackbar, adding Sam Lee with backfill, that Health Connect never receives the second person's data).
 
 ## Scale protocol (observed 2026-11-22)
 
@@ -46,9 +46,12 @@ No impedance is broadcast, so this scale gives weight only (see Known gaps 1).
 
 ## Data
 
-Database version 3.
-- `person(id, name, startWeightKg, isMe)`: one or two rows. Exactly one has `isMe = true`. A person's order (and so their colour) comes from the order they were added; the first is the owner.
-- `reading(id, takenAt, weightKg, rawHex, personId nullable, writtenToHealthConnect, hcId nullable)`. The app reads `writtenToHealthConnect` as `Reading.written`. `hcId` is the Health Connect `clientRecordId`; null on rows from before version 3, meaning `reading-<id>`; empty on a restored row that was sent under an unknown ID.
+Database version 4. Upgrading from an earlier version keeps everything that's there.
+- `person(id, name, startWeightKg, isMe, goal_centi nullable)`: one or two rows. Exactly one has `isMe = true`. A person's order (and so their colour) comes from the order they were added; the first is the owner.
+- `reading(id, takenAt, weightKg, rawHex, personId nullable, writtenToHealthConnect, hcId nullable, note nullable)`. The app reads `writtenToHealthConnect` as `Reading.written`. `hcId` is the Health Connect `clientRecordId`; null on rows from before version 3, meaning `reading-<id>`; empty on a restored row that was sent under an unknown ID.
+- `tag(id, name, name_key, hidden)`: `name_key` is the name in lower case, so names are unique ignoring case (not only ASCII). Seven to start with, in this order: `Ate out`, `Late dinner`, `Alcohol`, `Travel`, `Ill`, `Exercise`, `Poor sleep`. A tag removed from the list is `hidden`. The list is shared by both people.
+- `reading_tag(reading_id, tag_id)`: one row per tag on a weigh-in.
+- Tags, notes and goals never go to Health Connect.
 - `lastCapture(takenAt, weightKg)`: one row, the last weigh-in saved (rule 2). Deleting a reading leaves it, and a restore doesn't touch it.
 - `SharedPreferences` `"settings"`: `"theme"` (Colourful, Calm or Dark; default Colourful), `"match_phone"` (default off), `"light_theme"` (Colourful or Calm, used while Match phone is on; default Colourful), `"people_mode"` (Just me or Two people), `"scale_id"` (the paired scale, 12 hex digits), `"scale_autopair_done"` and `"find_scale_shown"`.
 - Month chips, counts, 7-day averages and Compare values are computed from `reading` and `person`.
@@ -79,10 +82,12 @@ Top to bottom, scrolling as one page:
    - While pressing and sliding the graph, it shows the point under the finger: weight in `owner-text`, line 2 `Thu 19 Nov · 07:38`. On release it reverts.
 4. **Range pills:** `Day` `Week` `Month` `3M` `Year`. Default `Month`. The choice is remembered per app session (not saved).
 5. **Graph** (Graph rules below), then the legend: `● weigh-ins  ━ 7-day average · press and slide: the number above follows your finger`. On Day: `● weigh-ins · press and slide: the number above follows your finger`.
+   - For a person with a goal, one line under the legend (12, muted), on every range: `Goal 63.00 kg · average 2.58 kg above`, `… · average 0.40 kg below`, or `… · average at goal` within 0.05 kg. With no weigh-ins, only `Goal 63.00 kg`. The average is the headline's 7-day average, and it doesn't change while sliding.
 6. **History:** the title `History`, with the count on the right, e.g. `19 weigh-ins in Nov` (`1 weigh-in in Nov` for one).
 7. **Month chips:** months that have weigh-ins for this person, or unassigned ones. Newest on the right and scrolled into view on open. Chips show the month only (`Aug`). Before each year's group of chips is a year label (`2026`), and a hairline divider separates one year from the next. Default: the newest month, and History moves on when a newer one starts unless an older month was picked.
 8. **Rows** for the selected month, newest first:
    - Assigned row: `Wed 25 Nov · 07:15`, with `65.70 kg` on the right. The owner's rows not yet in Health Connect add `· not sent yet` in `warn-text`.
+   - An assigned row with tags or a note has a second line (12, muted), one line with `…` if too long: the tags in list order, then the note, joined with ` · `, e.g. `Ate out · Late dinner · birthday at Mum's`.
    - Unassigned row (shown on every tab, in its month): a full-bleed `notice` background with square corners, the question sticker, `Mon 23 Nov · 09:12`, and `81.20 kg · Whose?`.
    - No line under the last row.
    - Only the 5 newest rows show at first. If the month has more, a plain text row below them reads `Show N more ▾` in `text-muted` (N = hidden rows, including `Whose?` rows, so it can be one more than the header count suggests; read aloud as `Show N more`); tapping it shows the rest of the month. Switching month or person, or reopening the app, goes back to 5. Unassigned rows keep their date order, so one can be behind the pill (the notice strip still points to it).
@@ -113,11 +118,11 @@ The title is `Settings`. Four sections, **People**, **Appearance**, **Scale** th
   - two-letter avatar in their colour (first letters of the first two words, or the first two letters of a one-word name, upper case)
   - the name, with ` (Me)` in muted text for the owner
   - `Sent to Health Connect` for the owner, `Saved in Blob-log only` for others
-  - `Started at 66.30 kg`
+  - `Started at 66.30 kg`, or `Started at 66.30 kg · Goal 63.00 kg` with a goal
   - `›`
 - Button: `+ Add person`, hidden once there are two people.
 - Note under the people list: in Just me, `Weigh-ins far from your weight are held back and ask “Whose?”, so guests and bags never reach Health Connect.`; in Two people, `Weigh-ins are matched to the closest person. Only the person marked (Me) is sent to Health Connect.`
-- Tap a person → an edit dialog with fields `Name` and `Starting weight (kg)`, and the buttons `Cancel` / `Save`. Validation: `Enter a name.` and `Enter a weight between 20 and 250 kg.` The owner (Me) can't be changed.
+- Tap a person → an edit dialog with fields `Name`, `Starting weight (kg)` and `Goal (kg, optional)`, and the buttons `Cancel` / `Save`. Validation: `Enter a name.` and `Enter a weight between 20 and 250 kg.` (for the goal too; an empty goal means none). The owner (Me) can't be changed.
 - Add person → the same dialog, titled `Add person`. After saving, unassigned weigh-ins are matched to the new person (rule 3), then the message `Matched 6 earlier weigh-ins to Sam Lee` shows (none if 0).
 
 **Appearance**
@@ -140,7 +145,7 @@ The title is `Settings`. Four sections, **People**, **Appearance**, **Scale** th
 - Two rows, with a divider between them.
 - First row: the notebook sticker, `Download weigh-ins (CSV)`, and the caption `Everyone's weigh-ins, one row each.`
 - Tapping it opens the system Save-to picker with the file name `blob-log-<yyyy-MM-dd>.csv` (today's date, e.g. `blob-log-2026-11-26.csv`).
-- The file has the header `date,time,weight_kg,person,in_health_connect,taken_at,scale_id,raw_hex,health_connect_id`, then one row per weigh-in, oldest first, for everyone including hidden and unassigned ones. `date` is `yyyy-MM-dd` and `time` is `HH:mm`, both local. `weight_kg` has 2 decimals. `person` is the name, empty if unassigned. `in_health_connect` is `yes` or `no`. `taken_at` is the capture time in milliseconds, `scale_id` the scale, `raw_hex` the raw advertisement, and `health_connect_id` the record's ID (empty if unknown). Values with a comma, quote or newline are quoted.
+- The file has the header `date,time,weight_kg,person,in_health_connect,taken_at,scale_id,raw_hex,health_connect_id,tags,note`, then one row per weigh-in, oldest first, for everyone including hidden and unassigned ones. `date` is `yyyy-MM-dd` and `time` is `HH:mm`, both local. `weight_kg` has 2 decimals. `person` is the name, empty if unassigned. `in_health_connect` is `yes` or `no`. `taken_at` is the capture time in milliseconds, `scale_id` the scale, `raw_hex` the raw advertisement, and `health_connect_id` the record's ID (empty if unknown). `tags` are the weigh-in's tags separated by `;`, and `note` its note. The goal isn't in the file, as no settings are. Values with a comma, quote or newline are quoted.
 - After saving: the notebook sticker plus `Saved blob-log-2026-11-26.csv`. If it fails: `Couldn't save the file. Try again.`
 - Second row: `Restore weigh-ins (CSV)`, and the caption `Adds weigh-ins from a downloaded file.` Its text lines up with the first row's; it has no sticker.
 
@@ -155,7 +160,8 @@ The title is `Settings`. Four sections, **People**, **Appearance**, **Scale** th
 **Restore rules**
 - It only adds, all or nothing. It never changes, reassigns or deletes a weigh-in, and posts no notifications.
 - **Columns** are found by header name; `date`, `time`, `weight_kg`, `person` and `in_health_connect` are required. Dates are `yyyy-MM-dd`, times `HH:mm`, weights above 0 and at most 655.35 with up to 2 decimals. Without `taken_at`, the local date and time are used. Other formats are rejected, not guessed.
-- **Already here** = a weigh-in with the same weight in the same minute.
+- **Already here** = a weigh-in with the same weight in the same minute. It is left alone, even if its tags or note differ.
+- **Tags and notes:** files without the `tags` and `note` columns still restore. Tags missing from the list are added, matching names without case; a tag that was removed from the list here stays removed. A tag over 20 characters or a note over 200 rejects the file.
 - **People**, comparing names without case:
   1. A name that matches a person is that person.
   2. If the owner's name isn't in the file, the name with weigh-ins marked `yes` for Health Connect is the owner (the one with the most, if several).
@@ -166,6 +172,13 @@ The title is `Settings`. Four sections, **People**, **Appearance**, **Scale** th
 ### Row sheet (tap a row, or tap the notice strip)
 
 - A drag handle at the top. Header: the sticker (question for unassigned), the weight, and `Mon 23 Nov · 09:12 · not assigned`, or the person's name if assigned.
+- The sheet opens fully and scrolls if it's taller than the screen.
+- Assigned weigh-ins only, under the header: `What happened the day before?`, then the tags as wrapping chips, then `+ Add tag`, then `✎ Add a note` (once there is a note, `✎` and the note).
+  - Tapping a tag switches it on or off and saves straight away. Home behind the sheet refreshes.
+  - `+ Add tag`: a dialog with one field, `Tag`, and `Cancel` / `Add`. At most 20 characters, no `;`. Empty: `Enter a tag.` The tag is switched on for this weigh-in; a name that already exists, in any case, switches that one on (and puts it back on the list).
+  - Press and hold a tag: `Remove "Travel" from the list?` with `Weigh-ins that have it keep it.` and `Cancel` / `Remove`. A removed tag still shows in the sheet of a weigh-in that has it.
+  - Note: a dialog with one field and `Cancel` / `Save`, at most 200 characters. Saving it empty removes the note.
+  - Moving a weigh-in keeps its tags and note. Deleting it deletes them.
 - `Move to`, then one row per person other than the current owner of the reading (avatar and name).
 - `🗑 Delete weigh-in` in plain `text`.
 - Moving follows rule 4. If Health Connect can't remove the record, the message `Couldn't update Health Connect. Try again.` shows and nothing changes.
@@ -206,8 +219,9 @@ A single non-cancelable dialog for the phone owner, with the wave sticker, follo
 - **Y axis:** `lo` = the half-kilo at or below (min − 0.3); `step` = the smallest half-kilo ≥ ((max + 0.3) − lo) / 2, at least 0.5, where min and max cover the dots and the drawn average line; gridlines at lo, lo + step and lo + 2·step, labelled with one decimal, with ` kg` on the top label only. Compare uses the same rule on the changes (all values and 0), with `+`/`−` signs.
 - **X axis:** Day, Week, Month and 3M get three labels (start, middle, end). Day: `00:00`, `12:00`, `now`, with `12:00` at local noon's true position and left out before noon or while it would crowd `now` (past 80% of the width). Week, Month, 3M: dates like `27 Oct`. Year gets five month labels, one per quarter plus the end.
 - **Press and slide:** the readout snaps to the nearest weigh-in by time (person view) or the nearest day (Compare), with a dashed vertical guide and a ring on the line. The page doesn't scroll while sliding.
+- **Goal line** (person view only, not Compare): a dashed `text-muted` line labelled `goal` at its right end. It shows only if the range has weigh-ins and fitting it makes the axis at most twice as tall as without it. A goal already inside the axis leaves the axis as it is.
 - **Empty range:** no line, the axis, and the search sticker above the text `No weigh-ins in this range`, centred. On Day, the run sticker above `No weigh-ins yet today` instead.
-- **Accessibility:** content description, e.g. `Weight trend, month. 19 weigh-ins from 65.0 to 66.8 kg. 7-day average now 65.58 kg.` Tappable elements are at least 48 dp.
+- **Accessibility:** content description, e.g. `Weight trend, month. 19 weigh-ins from 65.0 to 66.8 kg. 7-day average now 65.58 kg.` For a person with a goal it ends with `Goal 63.00 kg.` Tappable elements are at least 48 dp.
 
 ### Other screens
 
@@ -245,4 +259,4 @@ A single non-cancelable dialog for the phone owner, with the wave sticker, follo
 7. **Bluetooth toggled off and on:** the background scan may stop until the next 15-minute check (later under Doze), so a weigh-in in that gap is missed. Untested on the phone.
 8. **Android 12+ only** (minSdk 31). Is the owner's phone on Android 12 or later?
 9. **Cold-start flash (Dark):** on Android 13+ the system remembers the chosen theme for the starting window. On Android 12 (API 31–32) a Dark or Match phone user sees a white starting window for a moment on a cold start.
-10. **Restore:** names, weights and times come back; settings (theme, mode, paired scale) don't. A file without `taken_at` is read in the phone's current time zone, so restoring it in another zone can double weigh-ins that are already here. A file saved again by a spreadsheet is rejected if it changed the date, time or `taken_at` format. That a resent ID replaces the old Health Connect record is untested on the phone.
+10. **Restore:** names, weights, times, tags and notes come back; goals and settings (theme, mode, paired scale) don't. A file without `taken_at` is read in the phone's current time zone, so restoring it in another zone can double weigh-ins that are already here. A file saved again by a spreadsheet is rejected if it changed the date, time or `taken_at` format. That a resent ID replaces the old Health Connect record is untested on the phone.

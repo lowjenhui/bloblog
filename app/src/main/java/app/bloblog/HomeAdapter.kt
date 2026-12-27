@@ -24,12 +24,12 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 sealed interface HomeItem {
-    class Graph(val pts: List<Pt>, val range: Range, val person: Person, val startCenti: Int, val nowMs: Long) : HomeItem
+    class Graph(val pts: List<Pt>, val range: Range, val person: Person, val startCenti: Int, val nowMs: Long, val avgKg: Double?) : HomeItem
     class Compare(val range: Range, val people: List<Person>, val pts: List<List<Pt>>,
                   val series: List<List<Pair<LocalDate, Double?>>>, val fromMs: Long, val zone: ZoneId) : HomeItem
     class HistoryHeader(val count: Int, val month: YearMonth) : HomeItem
     class Months(val months: List<YearMonth>, val selected: YearMonth) : HomeItem
-    class Row(val reading: Reading, val notSent: Boolean, val last: Boolean) : HomeItem
+    class Row(val reading: Reading, val notSent: Boolean, val last: Boolean, val details: String?) : HomeItem
     class WhoseRow(val reading: Reading, val last: Boolean) : HomeItem
     class More(val count: Int) : HomeItem
     object Empty : HomeItem
@@ -56,6 +56,9 @@ fun View.fill(attr: Int, radiusDp: Int = 0, inset: Boolean = false) {
 fun Person.lineAttr() = if (order == 0) R.attr.bl_ownerLine else R.attr.bl_secondLine
 fun Person.dotAttr() = if (order == 0) R.attr.bl_ownerDot else R.attr.bl_secondDot
 fun Person.textAttr() = if (order == 0) R.attr.bl_ownerText else R.attr.bl_secondText
+
+/** A History row's second line: tags in list order, then the note. */
+fun detailsText(d: Details) = (d.tags.map { it.name } + listOfNotNull(d.note)).joinToString(" · ")
 
 private val rowFmt = DateTimeFormatter.ofPattern("EEE d MMM · HH:mm", Locale.ENGLISH)
 
@@ -86,7 +89,7 @@ class HomeAdapter(
             is HomeItem.Compare -> compare(c, item)
             is HomeItem.HistoryHeader -> historyHeader(c, item)
             is HomeItem.Months -> months(c, item)
-            is HomeItem.Row -> row(c, item.reading, item.last, whose = false, notSent = item.notSent)
+            is HomeItem.Row -> row(c, item.reading, item.last, whose = false, notSent = item.notSent, details = item.details)
             is HomeItem.WhoseRow -> row(c, item.reading, item.last, whose = true, notSent = false).also {
                 (box.layoutParams as RecyclerView.LayoutParams).topMargin = -c.dp(1) // covers the divider above
             }
@@ -148,7 +151,7 @@ class HomeAdapter(
         setPadding(c.dp(16), 0, c.dp(16), c.dp(32))
         addView(pills(c, listOf(Range.DAY to "Day", Range.WEEK to "Week", Range.MONTH to "Month", Range.M3 to "3M", Range.YEAR to "Year"), g.range), LinearLayout.LayoutParams(-1, -2))
         val chart = TrendChartView(c).apply {
-            showPerson(g.pts, g.range, g.person.lineAttr(), g.person.dotAttr(), g.nowMs, g.startCenti)
+            showPerson(g.pts, g.range, g.person.lineAttr(), g.person.dotAttr(), g.nowMs, g.startCenti, g.person.goalCenti)
             onScrub = this@HomeAdapter.onScrub
         }
         val frame = FrameLayout(c).apply { addView(chart, FrameLayout.LayoutParams(-1, -1)) }
@@ -174,6 +177,9 @@ class HomeAdapter(
             if (line >= 0) setSpan(ForegroundColorSpan(c.token(g.person.lineAttr())), line, line + 1, 0)
         }
         addView(text(c, span, 12f, R.attr.bl_textMuted).apply { setPadding(c.dp(12), c.dp(8), c.dp(12), 0) })
+        g.person.goalCenti?.let {
+            addView(text(c, goalText(it, g.avgKg), 12f, R.attr.bl_textMuted).apply { setPadding(c.dp(12), c.dp(4), c.dp(12), 0) })
+        }
     }
 
     private fun more(c: Context, n: Int) = text(c, "Show $n more ▾", 14f, R.attr.bl_textMuted).apply {
@@ -218,12 +224,12 @@ class HomeAdapter(
         post { scrollTo((selected?.left ?: 0) - c.dp(16), 0) }
     }
 
-    private fun row(c: Context, r: Reading, last: Boolean, whose: Boolean, notSent: Boolean) = vertical(c).apply {
+    private fun row(c: Context, r: Reading, last: Boolean, whose: Boolean, notSent: Boolean, details: String? = null) = vertical(c).apply {
         setOnClickListener { onRow(r.id) }
         val line = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(c.dp(16), c.dp(12), c.dp(16), c.dp(12))
-            minimumHeight = c.dp(48)
+            setPadding(c.dp(16), c.dp(12), c.dp(16), if (details == null) c.dp(12) else 0)
+            if (details == null) minimumHeight = c.dp(48) // with a second line the row is taller than that anyway
             if (whose) fill(R.attr.bl_notice)
         }
         if (whose) line.addView(ImageView(c).apply { setImageResource(R.drawable.blob_question); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
@@ -244,6 +250,10 @@ class HomeAdapter(
             }
         })
         addView(line)
+        if (details != null) addView(text(c, details, 12f, R.attr.bl_textMuted).apply {
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(c.dp(16), 0, c.dp(16), c.dp(12))
+        })
         if (!last) addView(View(c).apply { setBackgroundColor(c.token(R.attr.bl_divider)) },
             LinearLayout.LayoutParams(-1, c.dp(1)).apply { marginStart = c.dp(16); marginEnd = c.dp(16) })
     }

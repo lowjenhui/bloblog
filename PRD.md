@@ -41,6 +41,8 @@ Fitbit or Google Health cloud sync, an iPhone app, delivering the partner's data
 | US-21 | Blob-log keeps listening without me reopening it. | A 15-minute system job starts the scan again and survives restarts. `BootTest`: `keepJobScheduledOnceAndPersisted`, `keepJobStartsScan`. Toggling Bluetooth is still to be checked on the phone. |
 | US-22 | I can see whether Blob-log is listening and when it last caught a weigh-in. | Settings → Scale shows `<status> · <last>`. `PairingTest`: `statusTexts`, `deletedWeighInStillCounts`. `SettingsTest.scaleRowWhenPairedAndNot`. |
 | US-23 | I can get my history back after a reinstall. | Restoring a downloaded file adds its weigh-ins and people, all or nothing, and nothing doubles. `CsvRestoreTest`: `roundTrip`, `restoreTwiceAddsNothing`, `oldFormatThenNewFormatAddsNothing`, `oldFormatYesIsNotResent`, `idRowsAreResentUnderSameId`, `ownerFoundByHealthConnectWhenNameDiffers`, `addsSecondPerson`, `thirdNameIsUnassigned`, `namesMatchIgnoringCase`, `bomCrLfAndQuotes`, `rejectsBadHeader`, `rejectsOneBadRow`, `failureLeavesNothing`, `removeWithUnknownIdSkipsHealthConnect`. `SettingsTest`: `restoreDialogTexts`, `restoreCancelChangesNothing`, `restoreConfirmedAdds`, `notABlobLogFile`, `nothingToRestore`, `restoreFailureSaysNothingChanged`. Still to be checked on the phone. |
+| US-24 | I set a goal weight and see how far my trend is from it. | `TrendTest`: `goalTexts`, `goalAxisRule`. `TrendChartViewTest`: `goalInDescription`, `goalLineOnlyWhenItFits`. `HomeTest`: `goalLineUnderLegendOnEveryRange`, `goalLineWithoutWeighIns`, `noGoalNoLine`. `SettingsTest`: `goalSavedAndCleared`, `goalOutOfRangeRejected`, `addPersonTakesGoal`, `setupDoesNotAskForGoal`. `DbTest.goalPersistsAndClears`. Still to be checked on the phone. |
+| US-25 | I tag a weigh-in with what happened the day before, and add a note. | `TagSectionTest.*`. `HomeTest`: `historyShowsTagsAndNote`, `plainRowHasNoSecondLine`, `historyRefreshesAfterTagging`. `DbTest`: `freshInstallHasSevenTags`, `upgradesV3KeepsEverything`, `upgradesV1ToV4`, `everyUpgradeEndsWithTheSameTables`, `deletedWeighInTakesItsTags`, `tagOnMissingWeighInIsNotKept`, `tagNamesMatchIgnoringCase`, `hiddenTagStaysOnWeighIn`, `addingHiddenTagShowsItAgain`. `CsvExportTest.csvTagsAndNote`. `CsvRestoreTest`: `tagsAndNotesRoundTrip`, `missingTagsAreAdded`, `hiddenTagStaysHidden`, `alreadyHereKeepsItsTags`, `filesWithoutTagsStillRestore`, `failureLeavesNoTags`, `longTagOrNoteRejectsFile`. Still to be checked on the phone. |
 
 ## Decisions
 
@@ -66,6 +68,8 @@ Fitbit or Google Health cloud sync, an iPhone app, delivering the partner's data
 | D-15 | History shows 5 rows, then "Show N more" | Owner, 2026-11-29: "Otherwise there is just a long list of weigh-ins." One tap shows the rest of the month; it resets to 5 on any switch. |
 | D-19 | Listening is kept up by a 15-minute check, not a permanent notification | Owner approved the design, 2026-12-27. A closed app isn't told about Bluetooth changes. A service would be instant but always on screen. |
 | D-20 | The CSV file keeps each weigh-in's Health Connect ID, and a restore sends it again under that ID | Owner approved the design, 2026-12-27. Right on both the same phone and a new one; never resending would leave a new phone without them. |
+| D-21 | Tags go on each weigh-in, not on each day | Owner, 2026-12-27. It answers "why today?". Days would suit habits over weeks, but need a calendar of their own. |
+| D-22 | The goal says "above" or "below", not "to go" | Design approved by the owner, 2026-12-27. "To go" needs to know whether you're losing or gaining, and is wrong once you pass the goal. |
 
 ## Backlog
 
@@ -73,6 +77,6 @@ Fitbit or Google Health cloud sync, an iPhone app, delivering the partner's data
 2. ~~Body fat~~: dropped. The scale broadcasts weight only (SPEC Known gap 1, 2026-11-25).
 3. ~~Trend chart~~: done in v0.3 (D-12).
 4. Later fitness apps reading the Blob-log database or Health Connect.
-5. Tag weigh-ins with eating and behaviour notes and look for trends.
-6. Goal weights.
+5. Trends per tag, once there are a month or two of tags (design 2026-12-27 §5). Tagging itself is done (US-25).
+6. ~~Goal weights~~: done (US-24).
 7. ~~Restore weigh-ins from a CSV~~: done (US-23). With cloud backup off (D-18), it is the way back after a reinstall.

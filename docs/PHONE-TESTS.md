@@ -1,9 +1,9 @@
 # To test on the phone
 
-Everything here passes its automatic tests but hasn't been tried on a real phone. Branch: `claude/tender-ptolemy-ovcmxm`. Don't merge it into `main` until section A to D is ticked.
+Everything here passes its automatic tests but hasn't been tried on a real phone. Branch: `claude/tender-ptolemy-ovcmxm`. Don't merge it into `main` until section A to E is ticked.
 
 ## Before installing
-- [ ] Download a CSV from the app that's on the phone now, and keep it somewhere outside the app.
+- [ ] Download a CSV from the app that's on the phone now, and keep it somewhere outside the app. This is the only way back: once the new version has opened the database, an older version can't. Going back means uninstalling, then installing the older version. The version from before this branch can't restore a CSV.
 - [ ] Build on the computer used before, so it installs over the current app: `git fetch`, `git checkout claude/tender-ptolemy-ovcmxm`, `git pull`, then `./gradlew :app:assembleRelease`.
 
 ## A. After installing
@@ -26,5 +26,12 @@ Everything here passes its automatic tests but hasn't been tried on a real phone
 - [ ] Largest system font in Just me: the ⚙ button is fully visible.
 - [ ] Health Connect → Blob-log → privacy text isn't under the status bar.
 - [ ] Google account → backups: delete any old Blob-log copy.
+
+## E. Goal and tags
+- [ ] From Home, tap a weigh-in and then a tag: it's on in those two taps, and History shows it after closing the sheet.
+- [ ] Largest system font: the sheet scrolls to `Delete weigh-in`, and scrolling back up doesn't close it by accident.
+- [ ] Keyboard up, largest font: `+ Add tag`, `✎ Add a note` and editing a person (all three fields) keep the field and `Save` / `Add` reachable.
+- [ ] Press and hold a tag: it asks to remove it. With TalkBack, a tag says when it's on, and offers `Remove from list`.
+- [ ] With a goal near your weight, the dashed line and `goal` are readable in Colourful, Calm and Dark.
 
 If something fails, note what the screen said, and run `adb logcat -s Bloblog` if a computer is at hand.

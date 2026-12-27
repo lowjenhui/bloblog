@@ -47,6 +47,23 @@ fun axisFor(values: List<Double>, pad: Double = 0.3): Axis {
     return Axis(lo, lo + step, lo + 2 * step)
 }
 
+/** The line under the graph: how the 7-day average compares with the goal, without judging it. */
+fun goalText(goalCenti: Int, avgKg: Double?): String {
+    val goal = String.format(Locale.ROOT, "Goal %.2f kg", goalCenti / 100.0)
+    if (avgKg == null) return goal
+    val diff = avgKg - goalCenti / 100.0
+    // the margin absorbs floating point: 63.05 - 63.0 is not exactly 0.05
+    return goal + if (abs(diff) <= 0.05 + 1e-9) " · average at goal"
+    else String.format(Locale.ROOT, " · average %.2f kg %s", abs(diff), if (diff > 0) "above" else "below")
+}
+
+/** The axis with the goal line on it, or null if fitting it would squash the graph to less than half. */
+fun axisWithGoal(values: List<Double>, goalKg: Double): Axis? {
+    val plain = axisFor(values)
+    if (goalKg in plain.lo..plain.hi) return plain
+    return axisFor(values + goalKg).takeIf { it.hi - it.lo <= 2 * (plain.hi - plain.lo) }
+}
+
 fun compareSeries(pts: List<Pt>, fromMs: Long, toMs: Long, zone: ZoneId): List<Pair<LocalDate, Double?>> {
     val first = Instant.ofEpochMilli(fromMs).atZone(zone).toLocalDate()
     val last = Instant.ofEpochMilli(toMs).atZone(zone).toLocalDate()

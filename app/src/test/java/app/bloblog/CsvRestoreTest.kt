@@ -87,7 +87,7 @@ class CsvRestoreTest {
         assertFalse(no.written); assertTrue(no.hcId.startsWith("reading-") && no.hcId.length > 40)
         assertEquals(listOf(no.id), db().pendingForMe().map { it.id })
         assertEquals(java.time.Instant.parse("2023-11-14T22:13:00Z").toEpochMilli(), yes.takenAt)
-        assertTrue(weighInsCsv(db(), utc).contains(",yes,${yes.takenAt},,,\n")) // an unknown ID stays blank in the file
+        assertTrue(weighInsCsv(db(), utc).contains(",yes,${yes.takenAt},,,,,\n")) // an unknown ID stays blank in the file
     }
 
     @Test fun idRowsAreResentUnderSameId() {
@@ -179,5 +179,84 @@ class CsvRestoreTest {
         val r = db().reading(id)!!
         assertFalse(r.written)
         assertTrue(r.hcId, r.hcId.startsWith("reading-") && r.hcId.length > 40)
+    }
+
+    private val tagged = "date,time,weight_kg,person,in_health_connect,tags,note\n"
+    private fun tagNames() = db().tags().map { it.name }
+    private fun detailsByTime() = db().latest().associate { r ->
+        r.takenAt to db().details()[r.id]?.let { d -> d.tags.map { it.name }.sorted() to d.note }
+    }
+
+    @Test fun tagsAndNotesRoundTrip() {
+        setup()
+        add(at, 6500, id("Alex"), false, "s", "", "reading-a")
+        add(at + 100_000, 6510, id("Alex"), false, "s", "", "reading-b")
+        add(at + 200_000, 6520, id("Alex"), false, "s", "", "reading-c")
+        val (c, b) = db().latest()
+        for (name in listOf("Ate out", "a,b", "say \"hi\"", "\ud83c\udf82 cake")) db().setTag(c.id, db().addTag(name), true)
+        db().setNote(c.id, "Mum's, \"70th\" \ud83c\udf89\nlate")
+        db().setNote(b.id, "only a note")
+        val before = detailsByTime()
+        val csv = weighInsCsv(db(), utc)
+        wipe(); setup()
+        restore(csv)
+        assertEquals(before, detailsByTime())
+        assertEquals(2, db().details().size)
+    }
+
+    @Test fun missingTagsAreAdded() {
+        setup()
+        restore(tagged + "2023-11-14,22:13,65.00,Alex,no,Sauna;ate OUT; ;sauna,x\n")
+        assertEquals(8, db().tags().size)
+        assertEquals("Sauna", tagNames().last())
+        assertEquals(listOf("Ate out", "Sauna"), db().details().values.single().tags.map { it.name })
+        assertEquals("x", db().details().values.single().note)
+    }
+
+    @Test fun hiddenTagStaysHidden() {
+        setup()
+        db().hideTag(db().tags().first { it.name == "Travel" }.id)
+        restore(tagged + "2023-11-14,22:13,65.00,Alex,no,travel,\n")
+        assertTrue(db().tags().first { it.name == "Travel" }.hidden)
+        assertEquals(listOf("Travel"), db().details().values.single().tags.map { it.name })
+        assertEquals(7, db().tags().size)
+    }
+
+    @Test fun alreadyHereKeepsItsTags() {
+        setup()
+        add(at, 6500, id("Alex"), false, "s", "", "reading-a")
+        val r = db().latest().single()
+        db().setTag(r.id, db().tags().first { it.name == "Ill" }.id, true); db().setNote(r.id, "mine")
+        val s = restore(tagged + "2023-11-14,22:13,65.00,Alex,no,Sauna,theirs\n")
+        assertEquals(0, s.added)
+        assertEquals(listOf("Ill"), db().details()[r.id]!!.tags.map { it.name })
+        assertEquals("mine", db().details()[r.id]!!.note)
+        assertEquals(7, db().tags().size)
+    }
+
+    @Test fun filesWithoutTagsStillRestore() {
+        setup()
+        assertEquals(1, restore(old + "2023-11-14,22:13,65.00,Alex,no\n").added)
+        assertEquals(1, restore(new + "2023-11-14,22:15,65.10,Alex,no,${at + 100_000},s,,a\n").added)
+        assertTrue(db().details().isEmpty())
+        assertEquals(7, db().tags().size)
+    }
+
+    @Test fun failureLeavesNoTags() {
+        setup()
+        db().writableDatabase.execSQL("CREATE TRIGGER boom BEFORE INSERT ON reading WHEN NEW.weight_centi = 9999 BEGIN SELECT RAISE(ABORT, 'boom'); END")
+        assertThrows(android.database.SQLException::class.java) {
+            restore(tagged + "2023-11-14,22:13,65.00,Alex,no,Sauna,x\n2023-11-14,22:15,99.99,Alex,no,,\n")
+        }
+        assertEquals(7, db().tags().size)
+        assertEquals(0, db().readableDatabase.rawQuery("SELECT * FROM reading_tag", null).use { it.count })
+    }
+
+    @Test fun longTagOrNoteRejectsFile() {
+        val row = "2023-11-14,22:13,65.00,Alex,no,"
+        for (bad in listOf("${"a".repeat(21)},", "Ill;${"a".repeat(21)},", ",${"n".repeat(201)}"))
+            assertThrows(bad, IllegalArgumentException::class.java) { parseWeighIns(tagged + row + bad + "\n", utc) }
+        val ok = parseWeighIns(tagged + row + "${"a".repeat(20)},${"n".repeat(200)}\n", utc).single()
+        assertEquals(20, ok.tags.single().length); assertEquals(200, ok.note!!.length)
     }
 }

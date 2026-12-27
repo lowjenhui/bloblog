@@ -12,7 +12,8 @@ import java.util.Locale
 import java.util.UUID
 
 /** One weigh-in from a file. [hcId] is null if the file doesn't say. */
-data class CsvRow(val takenAt: Long, val centi: Int, val person: String, val sent: Boolean, val scaleId: String, val rawHex: String, val hcId: String?)
+data class CsvRow(val takenAt: Long, val centi: Int, val person: String, val sent: Boolean, val scaleId: String, val rawHex: String, val hcId: String?,
+                  val tags: List<String> = emptyList(), val note: String? = null)
 
 /** What a restore adds: [counts] are per person, owner first, the unnamed (null) last. */
 data class RestoreSummary(val added: Int, val skipped: Int, val counts: List<Pair<String?, Int>>, val newPerson: String?)
@@ -87,7 +88,12 @@ fun parseWeighIns(text: String, zone: ZoneId): List<CsvRow> = try {
         require(centi in 1..65535) { "weight" }
         val sent = cell("in_health_connect")
         require(sent == "yes" || sent == "no") { "in_health_connect" }
-        CsvRow(takenAt, centi, cell("person"), sent == "yes", cell("scale_id"), cell("raw_hex"), cell("health_connect_id").ifEmpty { null })
+        val tags = cell("tags").split(';').map { it.trim() }.filter { it.isNotEmpty() }
+        require(tags.all { it.length <= TAG_MAX }) { "tag" }
+        val note = cell("note")
+        require(note.length <= NOTE_MAX) { "note" }
+        CsvRow(takenAt, centi, cell("person"), sent == "yes", cell("scale_id"), cell("raw_hex"), cell("health_connect_id").ifEmpty { null },
+            tags, note.ifEmpty { null })
     }
 } catch (e: IllegalArgumentException) {
     throw e
@@ -146,6 +152,7 @@ fun Db.restore(rows: List<CsvRow>): RestoreSummary = synchronized(this) { // as 
         val plan = plan(rows)
         val secondId = plan.summary.newPerson?.let { addPerson(it, plan.newStartCenti, isMe = false) } ?: plan.secondId
         for ((row, slot) in plan.add) db.insertOrThrow("reading", null, ContentValues().apply {
+            put("note", row.note)
             put("taken_at", row.takenAt)
             put("weight_centi", row.centi)
             put("scale_id", row.scaleId)
@@ -155,7 +162,7 @@ fun Db.restore(rows: List<CsvRow>): RestoreSummary = synchronized(this) { // as 
             val unknown = row.hcId == null && row.sent
             put("hc_written", if (unknown) 1 else 0)
             put("hc_id", row.hcId ?: if (unknown) "" else "reading-${UUID.randomUUID()}")
-        })
+        }).let { id -> for (name in row.tags) setTag(id, tagId(name), true) } // tagId: a removed tag stays removed
         db.setTransactionSuccessful()
         plan.summary
     } finally {

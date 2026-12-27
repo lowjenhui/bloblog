@@ -36,10 +36,16 @@ fun ComponentActivity.personDialog(p: Person?, onCancel: () -> Unit = {}, firstP
         inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         if (p != null) setText("%.2f".format(Locale.ROOT, Db.get(this@personDialog).startWeight(p.id) / 100.0))
     }
+    val goal = EditText(this).apply {
+        hint = "Goal (kg, optional)"
+        inputType = weight.inputType
+        p?.goalCenti?.let { setText("%.2f".format(Locale.ROOT, it / 100.0)) }
+    }
     val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
         if (firstPerson) addView(ImageView(this@personDialog).apply { setImageResource(R.drawable.blob_wave); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
             LinearLayout.LayoutParams(dp(64), dp(64)).apply { gravity = Gravity.CENTER_HORIZONTAL })
         addView(name); addView(weight)
+        if (!firstPerson) addView(goal) // setup doesn't ask
     }
     val dialog = MaterialAlertDialogBuilder(this)
         .setTitle(if (firstPerson) "Who uses the scale?" else if (p == null) "Add person" else "Edit person")
@@ -52,17 +58,20 @@ fun ComponentActivity.personDialog(p: Person?, onCancel: () -> Unit = {}, firstP
         .show()
     dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
         val kg = weight.text.toString().replace(',', '.').toDoubleOrNull()
+        val goalKg = goal.text.toString().replace(',', '.').toDoubleOrNull()
         when {
             name.text.isBlank() -> name.error = "Enter a name."
             kg == null || kg < 20 || kg > 250 -> weight.error = "Enter a weight between 20 and 250 kg."
+            goal.text.isNotBlank() && (goalKg == null || goalKg !in 20.0..250.0) -> goal.error = "Enter a weight between 20 and 250 kg."
             else -> {
                 val db = Db.get(this); val n = name.text.toString().trim(); val centi = Math.round(kg * 100).toInt()
+                val goalCenti = goalKg?.let { Math.round(it * 100).toInt() }
                 dialog.setOnCancelListener(null)
                 dialog.dismiss()
-                if (p != null) { db.updatePerson(p.id, n, centi); onSaved(n, 0) }
+                if (p != null) { db.updatePerson(p.id, n, centi, goalCenti); onSaved(n, 0) }
                 else if (firstPerson) { db.addPerson(n, centi, isMe = true); onSaved(n, 0) }
                 else {
-                    db.addPerson(n, centi, isMe = false)
+                    db.addPerson(n, centi, isMe = false, goalCenti = goalCenti)
                     ModePrefs.set(this, PeopleMode.DUO)
                     onSaved(n, db.backfill(db.people().last().id))
                 }

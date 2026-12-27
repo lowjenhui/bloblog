@@ -1,6 +1,6 @@
 # Goal weight and tags on weigh-ins: Design
 
-**Status:** approved by the owner, 2026-12-27. Not built yet. Base spec: [SPEC.md](../../../SPEC.md). Look and feel: [DESIGN.md](../../../DESIGN.md). Names and weights below are made up.
+**Status:** approved by the owner, 2026-12-27. Built, to be tested on the phone. Base spec: [SPEC.md](../../../SPEC.md). Look and feel: [DESIGN.md](../../../DESIGN.md). Names and weights below are made up.
 
 ## 1. Why
 - **Goal:** see how far the trend is from a weight you chose.

@@ -193,16 +193,17 @@ class MainActivity : ComponentActivity() {
         showHeadline(db, p, null)
 
         val months = db.months(p.id, zone)
-        val items = mutableListOf<HomeItem>(HomeItem.Graph(pts, range, p, db.startWeight(p.id), now))
+        val items = mutableListOf<HomeItem>(HomeItem.Graph(pts, range, p, db.startWeight(p.id), now, latestWeighIn(db, p)?.second))
         if (months.isEmpty()) items.add(HomeItem.Empty) else {
             val m = month?.takeIf { it in months } ?: months.last()
             val rows = db.historyMonth(p.id, m, zone)
             items.add(HomeItem.HistoryHeader(rows.count { it.personId != null }, m))
             items.add(HomeItem.Months(months, m))
             val shown = if (showAllRows) rows else rows.take(5)
+            val details = db.details()
             shown.forEachIndexed { i, r ->
                 val last = i == shown.lastIndex
-                items.add(if (r.personId == null) HomeItem.WhoseRow(r, last) else HomeItem.Row(r, p.isMe && !r.written, last))
+                items.add(if (r.personId == null) HomeItem.WhoseRow(r, last) else HomeItem.Row(r, p.isMe && !r.written, last, details[r.id]?.let(::detailsText)))
             }
             if (shown.size < rows.size) items.add(HomeItem.More(rows.size - shown.size))
         }
@@ -287,22 +288,28 @@ class MainActivity : ComponentActivity() {
         strip.isClickable = notice == Notice.WHOSE
     }
 
+    /** The person's latest weigh-in and the 7-day average ending at it, for the headline and the goal line. */
+    private fun latestWeighIn(db: Db, p: Person): Pair<Pt, Double>? {
+        val r = db.readingsFor(p.id, 0, Long.MAX_VALUE).lastOrNull() ?: return null
+        val week = db.readingsFor(p.id, r.takenAt - 7 * 86_400_000L + 1, r.takenAt + 1)
+        return Pt(r.takenAt, r.weightCentiKg) to week.map { it.weightCentiKg / 100.0 }.average()
+    }
+
     /** Headline: the person's latest weigh-in, or the weigh-in under the finger while scrubbing ([scrub] is an index into [shownPts]). */
     private fun showHeadline(db: Db, p: Person, scrub: Int?) {
         val weight = findViewById<TextView>(R.id.headlineWeight)
         val line2 = findViewById<TextView>(R.id.headlineLine2)
         findViewById<TextView>(R.id.headlineName).text = p.name
         val point = scrub?.let { shownPts.getOrNull(it) }
-        val latest = point ?: db.readingsFor(p.id, 0, Long.MAX_VALUE).lastOrNull()?.let { Pt(it.takenAt, it.weightCentiKg) }
+        val newest = if (point == null) latestWeighIn(db, p) else null
+        val latest = point ?: newest?.first
         weight.setTextColor(token(if (point != null) p.textAttr() else R.attr.bl_text))
         if (latest == null) { weight.text = "–"; line2.text = "No weigh-ins yet"; return }
         weight.text = "%.2f kg".format(Locale.ROOT, latest.centi / 100.0)
         val at = Instant.ofEpochMilli(latest.at).atZone(zone)
         if (point != null) { line2.text = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM · HH:mm", Locale.ENGLISH).format(at); return }
-        val week = db.readingsFor(p.id, latest.at - 7 * 86_400_000L + 1, latest.at + 1)
-        val avg = week.map { it.weightCentiKg / 100.0 }.average()
         val day = if (at.toLocalDate() == java.time.LocalDate.now(zone)) "today" else dayFmt.format(at)
-        line2.text = "$day · 7-day avg %.2f".format(Locale.ROOT, avg)
+        line2.text = "$day · 7-day avg %.2f".format(Locale.ROOT, newest!!.second)
     }
 
     private fun showSetup(db: Db) {

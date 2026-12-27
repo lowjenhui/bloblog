@@ -314,4 +314,59 @@ class HomeTest {
         val want = android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
         assertEquals(want, shadowOf(n.contentIntent).savedIntent.flags and want)
     }
+
+    private fun setGoal(goal: Int?) = db().run { updatePerson(me()!!.id, "Alex", 6500, goal) }
+
+    @Test fun goalLineUnderLegendOnEveryRange() {
+        setGoal(6300)
+        val p = db().me()!!.id
+        add(p, now - 1000, 6558)
+        val a = home()
+        for (r in Range.values()) {
+            a.range = r; a.selectTab(p); layOut(a)
+            val t = listTexts(a)
+            val legend = t.indexOfFirst { it.startsWith("\u25cf weigh-ins") }
+            assertEquals("$r", "Goal 63.00 kg \u00b7 average 2.58 kg above", t[legend + 1])
+        }
+    }
+
+    @Test fun goalLineWithoutWeighIns() {
+        setGoal(6300)
+        assertTrue(listTexts(home()).contains("Goal 63.00 kg"))
+    }
+
+    @Test fun noGoalNoLine() {
+        add(db().me()!!.id, now - 1000, 6558)
+        assertFalse(listTexts(home()).any { it.startsWith("Goal ") })
+    }
+
+    private fun texted(a: MainActivity, t: String) = texts(a.findViewById(R.id.list)).firstOrNull { it.text.toString() == t }
+
+    @Test fun historyShowsTagsAndNote() {
+        add(db().me()!!.id, now - 1000, 6570)
+        val d = db()
+        val id = d.latest().single().id
+        d.setTag(id, d.tags()[1].id, true); d.setTag(id, d.tags()[0].id, true); d.setNote(id, "birthday at Mum's")
+        val line = texted(home(), "Ate out \u00b7 Late dinner \u00b7 birthday at Mum's")!!
+        assertEquals(1, line.maxLines)
+        assertEquals(android.text.TextUtils.TruncateAt.END, line.ellipsize)
+    }
+
+    @Test fun plainRowHasNoSecondLine() {
+        add(db().me()!!.id, now - 1000, 6570)
+        val a = home()
+        val row = texted(a, "65.70 kg")!!.parent.parent as ViewGroup // weight, then its line, then the row
+        assertEquals(2, texts(row).size) // date and weight only
+    }
+
+    @Test fun historyRefreshesAfterTagging() {
+        add(db().me()!!.id, now - 1000, 6570)
+        val a = home()
+        a.rows.openRowSheet(db().latest().single().id)
+        val sheet = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        texts(sheet.window!!.decorView).first { it.text.toString() == "Travel" }.performClick()
+        layOut(a)
+        assertTrue(listTexts(a).contains("Travel"))
+        assertTrue(sheet.isShowing)
+    }
 }

@@ -33,6 +33,9 @@ class TrendChartView(context: Context, attrs: AttributeSet? = null) : View(conte
     private var lineAttr = 0
     private var dotAttr = 0
 
+    internal var goalKg: Double? = null // the goal line, when one is drawn
+        private set
+
     // compare mode
     private var series = emptyList<Pair<String, List<Pair<LocalDate, Double?>>>>()
     private var lineAttrs = emptyList<Int>()
@@ -45,7 +48,7 @@ class TrendChartView(context: Context, attrs: AttributeSet? = null) : View(conte
         private set
     private var scrub: Int? = null
 
-    fun showPerson(pts: List<Pt>, range: Range, lineAttr: Int, dotAttr: Int, nowMs: Long, emptyCenti: Int) {
+    fun showPerson(pts: List<Pt>, range: Range, lineAttr: Int, dotAttr: Int, nowMs: Long, emptyCenti: Int, goalCenti: Int? = null) {
         compare = false; signed = false
         this.range = range; this.lineAttr = lineAttr; this.dotAttr = dotAttr
         val zone = ZoneId.systemDefault()
@@ -56,7 +59,10 @@ class TrendChartView(context: Context, attrs: AttributeSet? = null) : View(conte
         segs = if (range == Range.DAY) emptyList() else all.map { s -> s.filter { it.first >= start } }.filter { it.isNotEmpty() }
         avgByAt = all.flatten().toMap()
         // the average line can run outside the dots, when it takes in days before [start]
-        axis = axisFor((this.pts.map { it.centi / 100.0 } + segs.flatten().map { it.second }).ifEmpty { listOf(emptyCenti / 100.0) })
+        val values = this.pts.map { it.centi / 100.0 } + segs.flatten().map { it.second }
+        val withGoal = goalCenti?.takeIf { this.pts.isNotEmpty() }?.let { axisWithGoal(values, it / 100.0) }
+        goalKg = if (withGoal == null) null else goalCenti!! / 100.0
+        axis = withGoal ?: axisFor(values.ifEmpty { listOf(emptyCenti / 100.0) })
         xLabels = when (range) {
             Range.DAY -> {
                 val noon = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate().atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
@@ -68,17 +74,18 @@ class TrendChartView(context: Context, attrs: AttributeSet? = null) : View(conte
             else -> listOf(0f, 0.5f, 1f).map { it to dayLabel(start + ((end - start) * it).toLong(), zone) }
         }
         val word = if (range == Range.M3) "3 months" else range.name.lowercase()
-        contentDescription = if (this.pts.isEmpty()) "Weight trend, $word. No weigh-ins in this range."
+        val description = if (this.pts.isEmpty()) "Weight trend, $word. No weigh-ins in this range."
         else {
             val kg = this.pts.map { it.centi / 100.0 }
             val avg = if (range == Range.DAY) "" else String.format(Locale.ROOT, " 7-day average now %.2f kg.", avgByAt.getValue(this.pts.last().at))
             String.format(Locale.ROOT, "Weight trend, %s. %d weigh-ins from %.1f to %.1f kg.", word, kg.size, kg.min(), kg.max()) + avg
         }
+        contentDescription = description + goalCenti?.let { String.format(Locale.ROOT, " Goal %.2f kg.", it / 100.0) }.orEmpty()
         scrub = null; invalidate()
     }
 
     fun showCompare(series: List<Pair<String, List<Pair<LocalDate, Double?>>>>, lineAttrs: List<Int>) {
-        compare = true; signed = true
+        compare = true; signed = true; goalKg = null
         this.series = series; this.lineAttrs = lineAttrs
         val days = series.firstOrNull()?.second?.map { it.first }.orEmpty()
         axis = axisFor(series.flatMap { s -> s.second.mapNotNull { it.second } } + 0.0)
@@ -139,6 +146,7 @@ class TrendChartView(context: Context, attrs: AttributeSet? = null) : View(conte
 
     private fun drawPerson(c: Canvas) {
         if (pts.isEmpty()) return // the empty-state sticker and text are views over the chart (HomeAdapter)
+        goalKg?.let { drawGoal(c, yOf(it)) } // first, so it never covers a weigh-in
         paint.style = Paint.Style.STROKE; paint.strokeWidth = 2.5f * dp; paint.color = context.token(lineAttr)
         segs.forEach { seg ->
             val p = Path()
@@ -149,10 +157,28 @@ class TrendChartView(context: Context, attrs: AttributeSet? = null) : View(conte
         pts.forEach { c.drawCircle(xOfTime(it.at), yOf(it.centi / 100.0), (if (range == Range.YEAR) 2 else 3) * dp, paint) }
     }
 
-    private fun drawCompare(c: Canvas) {
+    private fun dashed(c: Canvas, y: Float) {
         paint.style = Paint.Style.STROKE; paint.strokeWidth = 1 * dp; paint.color = context.token(R.attr.bl_textMuted)
         paint.pathEffect = DashPathEffect(floatArrayOf(4 * dp, 4 * dp), 0f)
-        c.drawLine(gutter(), yOf(0.0), width.toFloat(), yOf(0.0), paint); paint.pathEffect = null
+        c.drawLine(gutter(), y, width.toFloat(), y, paint); paint.pathEffect = null
+    }
+
+    /** A line's name, with a halo in the background colour. */
+    private fun label(c: Canvas, s: String, x: Float, y: Float, attr: Int) {
+        text.textAlign = Paint.Align.RIGHT
+        text.style = Paint.Style.STROKE; text.strokeWidth = 3 * dp; text.color = context.token(R.attr.bl_background)
+        c.drawText(s, x, y, text)
+        text.style = Paint.Style.FILL; text.color = context.token(attr)
+        c.drawText(s, x, y, text)
+    }
+
+    private fun drawGoal(c: Canvas, y: Float) {
+        dashed(c, y)
+        label(c, "goal", width.toFloat(), y - 4 * dp, R.attr.bl_textMuted)
+    }
+
+    private fun drawCompare(c: Canvas) {
+        dashed(c, yOf(0.0))
         series.forEachIndexed { s, (name, vals) ->
             paint.style = Paint.Style.STROKE; paint.strokeWidth = 2.5f * dp; paint.color = context.token(lineAttrs[s])
             var path: Path? = null
@@ -165,14 +191,7 @@ class TrendChartView(context: Context, attrs: AttributeSet? = null) : View(conte
             }
             path?.let { c.drawPath(it, paint) }
             val l = last
-            if (l != null && scrub == null) {
-                text.textAlign = Paint.Align.RIGHT
-                val ty = l.second - 8 * dp
-                text.style = Paint.Style.STROKE; text.strokeWidth = 3 * dp; text.color = context.token(R.attr.bl_background)
-                c.drawText(name, l.first, ty, text)
-                text.style = Paint.Style.FILL; text.color = context.token(lineAttrs[s])
-                c.drawText(name, l.first, ty, text)
-            }
+            if (l != null && scrub == null) label(c, name, l.first, l.second - 8 * dp, lineAttrs[s])
         }
     }
 

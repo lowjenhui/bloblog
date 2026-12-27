@@ -221,7 +221,8 @@ class SettingsActivity : ComponentActivity() {
             }
         })
         lines.addView(text(when { !p.isMe -> "Saved in Blob-log only"; hcAvailable -> "Sent to Health Connect"; else -> "Health Connect isn't available on this phone" }, 12f, R.attr.bl_textMuted))
-        lines.addView(text("Started at %.2f kg".format(Locale.ROOT, startCenti / 100.0), 12f, R.attr.bl_textMuted))
+        val goal = p.goalCenti?.let { " · Goal %.2f kg".format(Locale.ROOT, it / 100.0) }.orEmpty()
+        lines.addView(text("Started at %.2f kg".format(Locale.ROOT, startCenti / 100.0) + goal, 12f, R.attr.bl_textMuted))
         row.addView(lines, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(text("›", 18f, R.attr.bl_textMuted))
         return row

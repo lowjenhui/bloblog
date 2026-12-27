@@ -198,4 +198,127 @@ class DbTest {
         // Just upgraded, so no last capture yet: the newest reading stands in for it.
         assertNull(db.saveIfNew(packet, 2_000, raw))
     }
+
+    private val sevenTags = listOf("Ate out", "Late dinner", "Alcohol", "Travel", "Ill", "Exercise", "Poor sleep")
+
+    private fun oldDb(v: Int, vararg sql: String) = SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath("bloblog.db"), null).run {
+        sql.forEach { execSQL(it) }
+        version = v
+        close()
+    }
+
+    private val readingV1 = "CREATE TABLE reading (id INTEGER PRIMARY KEY, taken_at INTEGER NOT NULL, weight_centi INTEGER NOT NULL, scale_id TEXT NOT NULL, raw_hex TEXT NOT NULL"
+    private val personV2 = "CREATE TABLE person (id INTEGER PRIMARY KEY, name TEXT NOT NULL, start_weight_centi INTEGER NOT NULL, is_me INTEGER NOT NULL)"
+    private val v3 = arrayOf("$readingV1, person_id INTEGER, hc_written INTEGER NOT NULL DEFAULT 0, hc_id TEXT)", personV2,
+        "CREATE TABLE last_capture (id INTEGER PRIMARY KEY, taken_at INTEGER NOT NULL, weight_centi INTEGER NOT NULL)")
+
+    @Test fun freshInstallHasSevenTags() {
+        val tags = Db(context).tags()
+        assertEquals(sevenTags, tags.map { it.name })
+        assertTrue(tags.none { it.hidden })
+    }
+
+    @Test fun upgradesV3KeepsEverything() {
+        oldDb(3, *v3,
+            "INSERT INTO person VALUES (1, 'Alex', 6630, 1)", "INSERT INTO person VALUES (2, 'Sam Lee', 5500, 0)",
+            "INSERT INTO reading VALUES (7, 1000, 6765, 'id', '01 02', 1, 1, 'reading-a')",
+            "INSERT INTO reading VALUES (8, 2000, 8120, 'id', '03', NULL, 0, NULL)",
+            "INSERT INTO last_capture VALUES (1, 2000, 8120)")
+        val db = Db(context)
+        assertEquals(listOf(Reading(8, 2000, 8120, null, false, "reading-8"), Reading(7, 1000, 6765, 1, true, "reading-a")), db.latest())
+        assertEquals(listOf("Alex" to true, "Sam Lee" to false), db.people().map { it.name to it.isMe })
+        assertEquals(listOf(null, null), db.people().map { it.goalCenti })
+        assertEquals(6630, db.startWeight(1))
+        assertEquals("id" to "01 02", db.captured()[7L])
+        assertEquals(2000L, db.lastCaughtAt())
+        assertEquals(sevenTags, db.tags().map { it.name })
+        assertTrue(db.details().isEmpty())
+    }
+
+    @Test fun upgradesV1ToV4() {
+        oldDb(1, "$readingV1)", "INSERT INTO reading VALUES (1, 1000, 6765, 'id', '00')")
+        val db = Db(context)
+        assertEquals(Reading(1, 1000, 6765, null, false), db.latest().single())
+        assertEquals(sevenTags, db.tags().map { it.name })
+        db.setNote(1, "late")
+        assertEquals("late", db.details()[1L]!!.note)
+        db.addPerson("Alex", 6500, true, 6300)
+        assertEquals(6300, db.me()!!.goalCenti)
+    }
+
+    @Test fun everyUpgradeEndsWithTheSameTables() {
+        fun shape(): List<String> = Db(context).use { db ->
+            val r = db.readableDatabase
+            listOf("reading", "person", "last_capture", "tag", "reading_tag").flatMap { t ->
+                r.rawQuery("PRAGMA table_info($t)", null).use { c -> buildList { while (c.moveToNext()) add("$t ${c.getString(1)} ${c.getString(2)} ${c.getInt(3)} ${c.getString(4)} ${c.getInt(5)}") } }
+            } + db.tags().map { it.name } + "version ${r.version}"
+        }
+        val fresh = shape()
+        for (old in listOf(
+            1 to arrayOf("$readingV1)"),
+            2 to arrayOf("$readingV1, person_id INTEGER, hc_written INTEGER NOT NULL DEFAULT 0)", personV2),
+            3 to v3,
+        )) {
+            context.deleteDatabase("bloblog.db")
+            oldDb(old.first, *old.second)
+            assertEquals("from ${old.first}", fresh, shape())
+        }
+        assertTrue(fresh.contains("version 4"))
+        assertTrue(fresh.containsAll(sevenTags))
+    }
+
+    @Test fun deletedWeighInTakesItsTags() {
+        val db = Db(context)
+        val first = db.saveIfNew(packet, 0, raw)!!
+        db.setTag(first, db.tags()[0].id, true); db.setNote(first, "cake")
+        assertEquals(1, db.details().size)
+        db.delete(first)
+        val next = db.saveIfNew(packet, 200_000, raw)!!
+        assertEquals(first, next) // SQLite reuses the newest row's id
+        assertTrue(db.details().isEmpty())
+    }
+
+    @Test fun tagOnMissingWeighInIsNotKept() {
+        val db = Db(context)
+        db.setTag(1, db.tags()[0].id, true) // no weigh-in 1 yet
+        db.saveIfNew(packet, 0, raw)
+        assertTrue(db.details().isEmpty())
+    }
+
+    @Test fun tagNamesMatchIgnoringCase() {
+        val db = Db(context)
+        val id = db.addTag("  Café ")
+        assertEquals(id, db.addTag("CAFÉ"))
+        assertEquals(sevenTags + "Café", db.tags().map { it.name })
+        assertEquals(db.tags()[0].id, db.addTag("ate OUT"))
+    }
+
+    @Test fun hiddenTagStaysOnWeighIn() {
+        val db = Db(context)
+        val id = db.saveIfNew(packet, 0, raw)!!
+        val travel = db.tags().first { it.name == "Travel" }.id
+        db.setTag(id, travel, true)
+        db.hideTag(travel)
+        assertTrue(db.tags().first { it.id == travel }.hidden)
+        assertEquals(listOf("Travel"), db.details()[id]!!.tags.map { it.name })
+    }
+
+    @Test fun addingHiddenTagShowsItAgain() {
+        val db = Db(context)
+        val travel = db.tags().first { it.name == "Travel" }.id
+        db.hideTag(travel)
+        assertEquals(travel, db.addTag("travel"))
+        assertEquals(false, db.tags().first { it.id == travel }.hidden)
+        assertEquals(7, db.tags().size)
+    }
+
+    @Test fun goalPersistsAndClears() {
+        val db = Db(context)
+        val id = db.addPerson("Alex", 6500, true)
+        assertNull(db.me()!!.goalCenti)
+        db.updatePerson(id, "Alex", 6500, 6300)
+        assertEquals(6300, Db(context).me()!!.goalCenti)
+        db.updatePerson(id, "Alex", 6500, null)
+        assertNull(db.me()!!.goalCenti)
+    }
 }

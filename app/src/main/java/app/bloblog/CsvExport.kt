@@ -28,12 +28,14 @@ fun weighInsCsv(db: Db, zone: ZoneId): String {
     fun q(s: String) = if (s.any { it in ",\"\r\n" }) "\"" + s.replace("\"", "\"\"") + "\"" else s
     val readings = db.latest(Int.MAX_VALUE).reversed()
     val captured = db.captured() // read second, so it covers every reading above
-    // The last four let a restore bring everything back; health_connect_id is blank if unknown.
-    return "date,time,weight_kg,person,in_health_connect,taken_at,scale_id,raw_hex,health_connect_id\n" + readings.joinToString("") {
+    val details = db.details()
+    // Columns after in_health_connect let a restore bring everything back; health_connect_id is blank if unknown.
+    return "date,time,weight_kg,person,in_health_connect,taken_at,scale_id,raw_hex,health_connect_id,tags,note\n" + readings.joinToString("") {
         val (scaleId, rawHex) = captured[it.id] ?: ("" to "")
         val at = Instant.ofEpochMilli(it.takenAt)
         listOf(date.format(at), time.format(at), "%.2f".format(Locale.ROOT, it.weightCentiKg / 100.0),
             q(names[it.personId].orEmpty()), if (it.written) "yes" else "no",
-            it.takenAt, q(scaleId), q(rawHex), q(it.hcId)).joinToString(",") + "\n"
+            it.takenAt, q(scaleId), q(rawHex), q(it.hcId),
+            q(details[it.id]?.tags.orEmpty().joinToString(";") { t -> t.name }), q(details[it.id]?.note.orEmpty())).joinToString(",") + "\n"
     }
 }

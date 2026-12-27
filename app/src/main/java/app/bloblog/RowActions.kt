@@ -7,7 +7,9 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
@@ -59,6 +61,7 @@ class RowActions(
         titles.addView(label("${whenText(r.takenAt)} · ${owner?.name ?: "not assigned"}", 12f, R.attr.bl_textMuted))
         head.addView(titles)
         col.addView(head)
+        if (owner != null) col.addView(a.tagSection(readingId, onChanged))
 
         val solo = ModePrefs.get(a, db) == PeopleMode.SOLO
         if (!solo) col.addView(label("Move to", 12f, R.attr.bl_textMuted).apply { setPadding(0, a.dp(16), 0, a.dp(4)) })
@@ -92,7 +95,10 @@ class RowActions(
                 }
             }
         }, LinearLayout.LayoutParams(-1, a.dp(48)))
-        sheet.setContentView(col)
+        sheet.setContentView(NestedScrollView(a).apply { addView(col) })
+        // Fully open: half open would hide the lower rows of a sheet with tags.
+        sheet.behavior.skipCollapsed = true
+        sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
         sheet.show()
     }
 

@@ -6,12 +6,15 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import java.time.YearMonth
 import java.time.ZoneId
+import java.util.Locale
 import java.util.UUID
 
 data class Reading(val id: Long, val takenAt: Long, val weightCentiKg: Int, val personId: Long?, val written: Boolean, val hcId: String = "reading-$id")
-data class Person(val id: Long, val name: String, val isMe: Boolean, val order: Int)
+data class Person(val id: Long, val name: String, val isMe: Boolean, val order: Int, val goalCenti: Int? = null)
+data class Tag(val id: Long, val name: String, val hidden: Boolean)
+data class Details(val tags: List<Tag>, val note: String?)
 
-class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "bloblog.db", null, 3) {
+class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "bloblog.db", null, 4) {
     private val app = context.applicationContext
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -22,6 +25,7 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "blobl
         )
         db.execSQL(PERSON_TABLE)
         db.execSQL(LAST_CAPTURE_TABLE)
+        addGoalAndTags(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
@@ -34,6 +38,18 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "blobl
             db.execSQL("ALTER TABLE reading ADD COLUMN hc_id TEXT") // null: a legacy "reading-<row id>"
             db.execSQL(LAST_CAPTURE_TABLE)
         }
+        if (old < 4) addGoalAndTags(db)
+    }
+
+    /** Version 4. Fresh installs run it too, so they end with the same tables as upgraded ones. */
+    private fun addGoalAndTags(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE person ADD COLUMN goal_centi INTEGER")
+        db.execSQL("ALTER TABLE reading ADD COLUMN note TEXT")
+        // name_key is the name in lower case: SQLite's NOCASE only knows ASCII.
+        db.execSQL("CREATE TABLE tag (id INTEGER PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE, hidden INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE reading_tag (reading_id INTEGER NOT NULL, tag_id INTEGER NOT NULL, PRIMARY KEY (reading_id, tag_id))")
+        for (name in listOf("Ate out", "Late dinner", "Alcohol", "Travel", "Ill", "Exercise", "Poor sleep"))
+            db.execSQL("INSERT INTO tag (name, name_key) VALUES (?, ?)", arrayOf(name, tagKey(name)))
     }
 
     /** Saves [p] if it is a new weigh-in (spec rule 2). Returns the new reading id, or null if not saved. */
@@ -84,10 +100,16 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "blobl
     fun reading(id: Long) = readings("WHERE id = ?", id).firstOrNull()
 
     fun people(): List<Person> =
-        readableDatabase.rawQuery("SELECT id, name, is_me FROM person ORDER BY id", null).use { c ->
-            buildList { while (c.moveToNext()) add(Person(c.getLong(0), c.getString(1), c.getInt(2) == 1, c.position)) }
+        readableDatabase.rawQuery("SELECT id, name, is_me, goal_centi FROM person ORDER BY id", null).use { c ->
+            buildList { while (c.moveToNext()) add(Person(c.getLong(0), c.getString(1), c.getInt(2) == 1, c.position, if (c.isNull(3)) null else c.getInt(3))) }
         }
 
+    fun updatePerson(id: Long, name: String, startWeightCenti: Int, goalCenti: Int?) {
+        writableDatabase.execSQL("UPDATE person SET name = ?, start_weight_centi = ?, goal_centi = ? WHERE id = ?",
+            arrayOf(name, startWeightCenti, goalCenti, id))
+    }
+
+    /** Leaves the goal as it is. */
     fun updatePerson(id: Long, name: String, startWeightCenti: Int) {
         writableDatabase.execSQL("UPDATE person SET name = ?, start_weight_centi = ? WHERE id = ?", arrayOf(name, startWeightCenti, id))
     }
@@ -126,11 +148,12 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "blobl
 
     fun me() = people().firstOrNull { it.isMe }
 
-    fun addPerson(name: String, startWeightCenti: Int, isMe: Boolean): Long =
+    fun addPerson(name: String, startWeightCenti: Int, isMe: Boolean, goalCenti: Int? = null): Long =
         writableDatabase.insertOrThrow("person", null, ContentValues().apply {
             put("name", name)
             put("start_weight_centi", startWeightCenti)
             put("is_me", if (isMe) 1 else 0)
+            put("goal_centi", goalCenti)
         })
 
     /** Each person's reference weight at [atMs]: 7-day average, else latest assigned reading, else starting weight (spec §7.1). */
@@ -166,9 +189,62 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "blobl
         writableDatabase.execSQL("UPDATE reading SET hc_id = ?, hc_written = 0 WHERE id = ?", arrayOf("reading-${UUID.randomUUID()}", readingId))
     }
 
+    /** The tags go too: SQLite reuses the newest row's id, and the next weigh-in would inherit them. */
     fun delete(readingId: Long) {
-        writableDatabase.delete("reading", "id = ?", arrayOf(readingId.toString()))
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("reading_tag", "reading_id = ?", arrayOf(readingId.toString()))
+            db.delete("reading", "id = ?", arrayOf(readingId.toString()))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
+
+    /** Every tag, removed ones included, in the order added. */
+    fun tags(): List<Tag> =
+        readableDatabase.rawQuery("SELECT id, name, hidden FROM tag ORDER BY id", null)
+            .use { c -> buildList { while (c.moveToNext()) add(Tag(c.getLong(0), c.getString(1), c.getInt(2) == 1)) } }
+
+    /** Tags and note by reading id, only for readings that have any. */
+    fun details(): Map<Long, Details> {
+        val tags = HashMap<Long, MutableList<Tag>>()
+        readableDatabase.rawQuery(
+            "SELECT rt.reading_id, t.id, t.name, t.hidden FROM reading_tag rt JOIN tag t ON t.id = rt.tag_id ORDER BY t.id", null
+        ).use { c -> while (c.moveToNext()) tags.getOrPut(c.getLong(0)) { mutableListOf() }.add(Tag(c.getLong(1), c.getString(2), c.getInt(3) == 1)) }
+        val notes = readableDatabase.rawQuery("SELECT id, note FROM reading WHERE note IS NOT NULL", null)
+            .use { c -> buildMap { while (c.moveToNext()) put(c.getLong(0), c.getString(1)) } }
+        return (tags.keys + notes.keys).associateWith { Details(tags[it].orEmpty(), notes[it]) }
+    }
+
+    fun setTag(readingId: Long, tagId: Long, on: Boolean) {
+        // Only for a reading that exists, so nothing is left over for a later one with the same id.
+        if (on) writableDatabase.execSQL("INSERT OR IGNORE INTO reading_tag SELECT id, ? FROM reading WHERE id = ?", arrayOf(tagId, readingId))
+        else writableDatabase.delete("reading_tag", "reading_id = ? AND tag_id = ?", arrayOf(readingId.toString(), tagId.toString()))
+    }
+
+    /** The tag with this name in any case, added if there is none. A removed one stays removed. */
+    internal fun tagId(name: String): Long {
+        val n = name.trim()
+        return readableDatabase.rawQuery("SELECT id FROM tag WHERE name_key = ?", arrayOf(tagKey(n)))
+            .use { if (it.moveToFirst()) it.getLong(0) else null }
+            ?: writableDatabase.insertOrThrow("tag", null, ContentValues().apply { put("name", n); put("name_key", tagKey(n)) })
+    }
+
+    /** As [tagId], and a removed tag is back on the list. */
+    fun addTag(name: String): Long = tagId(name).also { writableDatabase.execSQL("UPDATE tag SET hidden = 0 WHERE id = ?", arrayOf(it)) }
+
+    /** Takes a tag off the list. Weigh-ins that have it keep it. */
+    fun hideTag(id: Long) {
+        writableDatabase.execSQL("UPDATE tag SET hidden = 1 WHERE id = ?", arrayOf(id))
+    }
+
+    fun setNote(readingId: Long, note: String?) {
+        writableDatabase.execSQL("UPDATE reading SET note = ? WHERE id = ?", arrayOf(note?.trim()?.ifEmpty { null }, readingId))
+    }
+
+    private fun tagKey(name: String) = name.lowercase(Locale.ROOT)
 
     fun pendingForMe(): List<Reading> {
         val me = me() ?: return emptyList()

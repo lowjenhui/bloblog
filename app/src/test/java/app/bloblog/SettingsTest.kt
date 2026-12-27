@@ -228,4 +228,54 @@ class SettingsTest {
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertEquals(PeopleMode.SOLO, ModePrefs.get(context, Db(context)))
     }
+
+    private fun fields(d: android.app.Dialog) = views(d.window!!.decorView).filterIsInstance<EditText>()
+    private fun save(d: android.app.Dialog) { d.findViewById<View>(android.R.id.button1).performClick(); shadowOf(android.os.Looper.getMainLooper()).idle() }
+
+    private fun editAlex(a: SettingsActivity): android.app.Dialog {
+        (text(root(a), "Alex (Me)")!!.parent.parent as View).performClick()
+        return ShadowDialog.getLatestDialog()
+    }
+
+    @Test fun goalSavedAndCleared() {
+        Db(context).addPerson("Alex", 6630, true)
+        val a = settings()
+        assertNotNull(text(root(a), "Started at 66.30 kg"))
+        var d = editAlex(a)
+        assertEquals("Goal (kg, optional)", fields(d)[2].hint.toString())
+        assertEquals("", fields(d)[2].text.toString())
+        fields(d)[2].setText("63"); save(d)
+        assertEquals(6300, Db(context).me()!!.goalCenti)
+        assertNotNull(text(root(a), "Started at 66.30 kg \u00b7 Goal 63.00 kg"))
+        d = editAlex(a)
+        assertEquals("63.00", fields(d)[2].text.toString())
+        fields(d)[2].setText(""); save(d)
+        assertNull(Db(context).me()!!.goalCenti)
+        assertNotNull(text(root(a), "Started at 66.30 kg"))
+    }
+
+    @Test fun goalOutOfRangeRejected() {
+        Db(context).addPerson("Alex", 6630, true)
+        val d = editAlex(settings())
+        for (bad in listOf("19.99", "250.01", ".")) {
+            fields(d)[2].error = null
+            fields(d)[2].setText(bad); save(d)
+            assertEquals(bad, "Enter a weight between 20 and 250 kg.", fields(d)[2].error?.toString())
+            assert(d.isShowing)
+        }
+        assertNull(Db(context).me()!!.goalCenti)
+    }
+
+    @Test fun addPersonTakesGoal() {
+        Db(context).addPerson("Alex", 6500, true); ModePrefs.set(context, PeopleMode.DUO)
+        text(root(settings()), "+ Add person")!!.performClick()
+        val d = ShadowDialog.getLatestDialog()
+        fields(d)[0].setText("Sam Lee"); fields(d)[1].setText("55"); fields(d)[2].setText("53,5"); save(d)
+        assertEquals(5350, Db(context).people().last().goalCenti)
+    }
+
+    @Test fun setupDoesNotAskForGoal() {
+        Robolectric.buildActivity(MainActivity::class.java).setup()
+        assertEquals(listOf("Name", "Current weight (kg)"), fields(ShadowDialog.getLatestDialog()).map { it.hint.toString() })
+    }
 }
