@@ -110,6 +110,13 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "blobl
         readings("WHERE person_id = ? OR person_id IS NULL", personId)
             .map { YearMonth.from(java.time.Instant.ofEpochMilli(it.takenAt).atZone(zone)) }.distinct().sorted()
 
+    fun scaleIds(): List<String> =
+        readableDatabase.rawQuery("SELECT DISTINCT scale_id FROM reading", null)
+            .use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+
+    /** When the last weigh-in was caught, even if deleted since; the newest reading stands in just after an upgrade. */
+    fun lastCaughtAt(): Long? = lastCapture()?.first ?: latest(1).firstOrNull()?.takenAt
+
     fun unassigned() = readings("WHERE person_id IS NULL").reversed()
 
     fun me() = people().firstOrNull { it.isMe }

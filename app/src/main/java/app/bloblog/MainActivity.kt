@@ -46,12 +46,15 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { checkHc(); render() }
     }
     private val bluetoothPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        scanState = Scanner.start(this); render()
+        scanState = Scanner.start(this); render(); offerFindScale()
     }
     // Android throttles >5 scan starts per 30 s and a throttled scan silently stops background capture,
     // so start the scan only on resume and on permission grant, never from render().
     private var scanState = Scanner.State.NO_PERMISSION
-    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private var askingNotifications = false // Find your scale waits, so it doesn't cover the system's question
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        askingNotifications = false; offerFindScale()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         applyAppTheme()
@@ -124,8 +127,19 @@ class MainActivity : ComponentActivity() {
         // Settings changed the theme: recreate so the new theme applies; tab/range/month come back via savedInstanceState.
         if (ThemePrefs.get(this) != createdTheme) return recreate()
         scanState = Scanner.start(this)
+        ScanKeepJob.ensure(this)
         render()
+        offerFindScale()
         lifecycleScope.launch { HealthConnect.syncPending(this@MainActivity); checkHc(); render() }
+    }
+
+    /** Opens Find your scale by itself, once: the owner exists, we're listening and no scale is paired. */
+    private fun offerFindScale() {
+        val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
+        if (askingNotifications || scanState != Scanner.State.LISTENING || prefs.getBoolean("find_scale_shown", false)) return
+        if (Db.get(this).me() == null || ScalePrefs.get(this) != null) return
+        prefs.edit().putBoolean("find_scale_shown", true).apply()
+        startActivity(Intent(this, FindScaleActivity::class.java))
     }
 
     private suspend fun checkHc() {
@@ -148,6 +162,7 @@ class MainActivity : ComponentActivity() {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             askedNotifications = true
+            askingNotifications = true
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         val mode = ModePrefs.get(this, db)
@@ -293,6 +308,6 @@ class MainActivity : ComponentActivity() {
     private fun showSetup(db: Db) {
         if (setupShowing) return
         setupShowing = true
-        personDialog(null, firstPerson = true) { _, _ -> setupShowing = false; render() }
+        personDialog(null, firstPerson = true) { _, _ -> setupShowing = false; render(); offerFindScale() }
     }
 }

@@ -104,6 +104,22 @@ class SettingsTest {
         assertNotNull(text(r, "Data")); assertNotNull(text(r, "Download weigh-ins (CSV)")); assertNotNull(text(r, "Everyone's weigh-ins, one row each."))
     }
 
+    @Test fun scaleRowWhenPairedAndNot() {
+        Db(context).addPerson("Alex", 6500, true)
+        val c = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        val a = c.get()
+        val all = views(root(a)).map { (it as? TextView)?.text?.toString() }
+        assert(all.indexOf("Appearance") < all.indexOf("Scale") && all.indexOf("Scale") < all.indexOf("Data")) { "$all" }
+        assertNotNull(text(root(a), "Not listening: Bluetooth isn't allowed · no weigh-ins caught yet"))
+        assertNull(text(root(a), "Use a different scale ›"))
+        text(root(a), "Find your scale ›")!!.performClick()
+        assertEquals(FindScaleActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
+        ScalePrefs.set(context, "ed673986b4d7")
+        c.pause().resume() // back from Find your scale
+        assertNotNull(text(root(a), "Use a different scale ›"))
+        assertNull(text(root(a), "Find your scale ›"))
+    }
+
     private fun justMeTapped(): android.app.Dialog {
         Db(context).addPerson("Alex", 6500, true); Db(context).addPerson("Sam Lee", 5500, false)
         ModePrefs.set(context, PeopleMode.DUO)

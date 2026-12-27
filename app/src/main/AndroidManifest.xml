@@ -26,6 +26,9 @@
 
         <activity android:name=".SettingsActivity" android:exported="false" android:label="Settings" />
 
+        <activity android:name=".FindScaleActivity" android:exported="false" android:label="Find your scale"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" /> <!-- rotating keeps the scale it found -->
+
         <activity android:name=".PrivacyActivity" android:exported="true" android:label="Privacy">
             <intent-filter>
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
@@ -44,6 +47,9 @@
         <receiver android:name=".ScanReceiver" android:exported="false" />
 
         <service android:name=".ScanRetryJob" android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service android:name=".ScanKeepJob" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <receiver android:name=".BootReceiver" android:exported="true">

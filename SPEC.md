@@ -8,7 +8,7 @@ A sideloaded Android app (Kotlin) on the owner's phone. It catches weigh-ins fro
 
 ## Build status (v0.3.1)
 
-Done in v0.3.1: blob moments (empty-range and Day stickers, a peek on the delete dialog, a cheer on a first weigh-in), a CSV download of all weigh-ins in Settings → Data, and year dividers in the History month chips. Done in v0.3: the redesigned Home (person view with trend graph and History, Compare, Settings with People and Appearance, row sheet, delete confirmation, snackbars, live updates), three themes, Just me / Two people modes, and rules 2–7 with the new rule 3. The owner is set up first; the second person is added in Settings, and their readings stay in Blob-log only. Not done: scale pairing, and delivering the second person's data anywhere else (PRD D-11). Still to do: the on-phone checks in the design spec §10 (scrolling with the pinned headline, press-and-slide, swipe-to-delete, a live snackbar, adding Sam Lee with backfill, that Health Connect never receives the second person's data).
+Done since v0.3.1: scale pairing and the Find your scale screen, a 15-minute check that keeps listening, and the Scale section in Settings with the last weigh-in caught. Still to do on the phone: that listening comes back after Bluetooth is toggled. Done in v0.3.1: blob moments (empty-range and Day stickers, a peek on the delete dialog, a cheer on a first weigh-in), a CSV download of all weigh-ins in Settings → Data, and year dividers in the History month chips. Done in v0.3: the redesigned Home (person view with trend graph and History, Compare, Settings with People and Appearance, row sheet, delete confirmation, snackbars, live updates), three themes, Just me / Two people modes, and rules 2–7 with the new rule 3. The owner is set up first; the second person is added in Settings, and their readings stay in Blob-log only. Not done: delivering the second person's data anywhere else (PRD D-11). Still to do: the on-phone checks in the design spec §10 (scrolling with the pinned headline, press-and-slide, swipe-to-delete, a live snackbar, adding Sam Lee with backfill, that Health Connect never receives the second person's data).
 
 ## Scale protocol (observed 2026-11-22)
 
@@ -29,7 +29,9 @@ No impedance is broadcast, so this scale gives weight only (see Known gaps 1).
 
 ## Rules
 
-1. **Capture.** A background BLE scan filtered on manufacturer ID `0xFFFF` and data prefix `AA BB` wakes the app. It keeps running after reboot and with the app closed. If the scan can't start at boot or after an update (Bluetooth off, or the start fails), a system job retries, first after 30 s and then backing off; without the Bluetooth permission it doesn't retry. Scale pairing isn't built, so any `AA BB` scale in range is accepted, and a neighbour's weigh-in close to someone's weight would be saved as theirs.
+1. **Capture.** A background BLE scan filtered on manufacturer ID `0xFFFF` and data prefix `AA BB` wakes the app. It keeps running after reboot and with the app closed. If the scan can't start at boot or after an update (Bluetooth off, or the start fails), a system job retries, first after 30 s and then backing off; without the Bluetooth permission it doesn't retry. A system job (every 15 minutes or so, kept across restarts) starts the scan again, so it comes back after Bluetooth is turned off and on. Doze can delay it.
+   - **Paired scale:** once a scale is paired, only its packets count, both in the scan filter (`AA BB` plus its ID) and again when a packet arrives. Unpaired, any `AA BB` scale in range is accepted.
+   - **Automatic pairing, once:** the first time listening starts, if every saved weigh-in has the same scale ID, that scale is paired. It isn't tried again.
 2. **One weigh-in = one reading.** Only locked packets (status bit `0x20`) with weight > 0 count. A locked packet whose weight is within 0.1 kg of the last saved reading, and arrives within 120 s of it (before or after, so a small clock correction changes nothing), is the same weigh-in and is ignored. The last saved reading is remembered even if it is then deleted, so its late packets don't bring it back.
 3. **Who's who.** A person's *reference weight* is their 7-day average at the moment of the reading. If they have no weigh-ins in the last 7 days, it's their latest assigned reading; if they have none, their starting weight. For reading `r`, let `d1` be its distance to the nearest active person's reference weight and `d2` its distance to the other's.
    - Auto-assign to the nearest person when `d1 ≤ 2 kg` **and** `d2 − d1 ≥ 2 kg`.
@@ -48,8 +50,7 @@ Database version 3.
 - `person(id, name, startWeightKg, isMe)`: one or two rows. Exactly one has `isMe = true`. A person's order (and so their colour) comes from the order they were added; the first is the owner.
 - `reading(id, takenAt, weightKg, rawHex, personId nullable, writtenToHealthConnect, hcId nullable)`. The app reads `writtenToHealthConnect` as `Reading.written`. `hcId` is the Health Connect `clientRecordId`; null on rows from before version 3, meaning `reading-<id>`.
 - `lastCapture(takenAt, weightKg)`: one row, the last weigh-in saved (rule 2). Deleting a reading leaves it.
-- `settings(scaleId)`
-- `SharedPreferences` `"settings"`: `"theme"` (Colourful, Calm or Dark; default Colourful), `"match_phone"` (default off), `"light_theme"` (Colourful or Calm, used while Match phone is on; default Colourful) and `"people_mode"` (Just me or Two people).
+- `SharedPreferences` `"settings"`: `"theme"` (Colourful, Calm or Dark; default Colourful), `"match_phone"` (default off), `"light_theme"` (Colourful or Calm, used while Match phone is on; default Colourful), `"people_mode"` (Just me or Two people), `"scale_id"` (the paired scale, 12 hex digits), `"scale_autopair_done"` and `"find_scale_shown"`.
 - Month chips, counts, 7-day averages and Compare values are computed from `reading` and `person`.
 - Privacy: weigh-ins are left out of Google cloud backup. Moving to a new phone by direct transfer may bring them along.
 
@@ -103,7 +104,7 @@ Top to bottom, scrolling as one page:
 
 ### Settings (from ⚙)
 
-The title is `Settings`. Three sections, **People**, **Appearance** then **Data**.
+The title is `Settings`. Four sections, **People**, **Appearance**, **Scale** then **Data**.
 
 **People**
 - `Who weighs in?` with a segmented control `Just me` | `Two people` at the top (see Modes).
@@ -127,6 +128,13 @@ The title is `Settings`. Three sections, **People**, **Appearance** then **Data*
   - `Dark`: `Easy on the eyes at night`
 - Choosing a row applies the theme straight away and saves it.
 - Note: `Each person's colour is also their line on the Compare tab. Only the person marked (Me) is sent to Health Connect.`
+
+**Scale**
+- One line: `<status> · <last>`.
+  - Status: `Listening`, `Not listening: Bluetooth is off`, `Not listening: Bluetooth isn't allowed`, or `Not listening: reopen Blob-log to try again`.
+  - Last: `last weigh-in caught today at 07:42`, `last weigh-in caught Wed 25 Nov at 07:15`, or `no weigh-ins caught yet`. A caught weigh-in counts even if it was deleted later.
+- One row: `Use a different scale ›` when a scale is paired, `Find your scale ›` when not. It opens Find your scale.
+- The section is brought up to date each time Settings comes to the front.
 
 **Data**
 - One row: the notebook sticker, `Download weigh-ins (CSV)`, and the caption `Everyone's weigh-ins, one row each.`
@@ -181,12 +189,14 @@ A single non-cancelable dialog for the phone owner, with the wave sticker, follo
 
 ### Other screens
 
-**Find your scale** (not built; interim: the scan filter accepts any `AA BB` scale)
-- Title: `Find your scale`
-- Body: `Step on your scale now. Keep your phone nearby.`
+**Find your scale** (its own screen)
+- Opens by itself once, when the owner is set up, the app is listening and no scale is paired (after the notification question, if that is showing). Back leaves it. Settings → Scale opens it again.
+- The scale sticker, the title `Find your scale`, and the body `Step on your scale now. Keep your phone nearby.`
 - While scanning: `Looking for your scale…`
-- When found: `Found it — 67.65 kg`, with the button `Use this scale`
-- After 60 s with nothing found: `No scale found. Make sure Bluetooth is on and step on the scale again.`, with the button `Try again`
+- When a locked packet is heard: `Found it — 67.65 kg`, with the button `Use this scale`. A newer locked packet replaces it, so stepping on your own scale replaces a neighbour's.
+- `Use this scale` pairs that scale, saves that weigh-in if it isn't already saved (rule 2), and closes the screen.
+- After 60 s with nothing found, or straight away if Bluetooth is off or not allowed: the bluetooth sticker, `No scale found. Make sure Bluetooth is on and step on the scale again.`, with the button `Try again`
+- It scans only while it is on screen.
 
 **Permissions**, asked in this order, each with a one-line reason shown before the system prompt:
 - Bluetooth: `Blob-log listens for your scale in the background.`
@@ -209,7 +219,7 @@ A single non-cancelable dialog for the phone owner, with the wave sticker, follo
 3. **Unknown bytes** 9–14, 16 and 19–23. Byte 16 might be the unit (`0x10` = kg?). It hasn't been tested with the scale set to lb.
 4. **Close weights:** resolved for this household. The two people are more than 10 kg apart, so the 2 kg rule separates them easily. In Just me, weigh-ins far from the owner's weight are held as "Whose?".
 5. **Partner's data** stays on the owner's phone, now viewable in Blob-log as a second person. Getting it to the partner's Apple Health is deferred (PRD D-11).
-6. **Two scales or a neighbour's scale:** scale pairing isn't built, so any `AA BB` scale in range is accepted, and a neighbour's weigh-in close to someone's weight would be saved as theirs.
-7. **Bluetooth toggled off and on:** the background scan may stop until Blob-log is reopened or the phone restarts. This is untested.
+6. **Two scales or a neighbour's scale:** one scale can be paired. Until then any `AA BB` scale in range is accepted, and a neighbour's weigh-in close to someone's weight would be saved as theirs.
+7. **Bluetooth toggled off and on:** the background scan may stop until the next 15-minute check (later under Doze), so a weigh-in in that gap is missed. Untested on the phone.
 8. **Android 12+ only** (minSdk 31). Is the owner's phone on Android 12 or later?
 9. **Cold-start flash (Dark):** on Android 13+ the system remembers the chosen theme for the starting window. On Android 12 (API 31–32) a Dark or Match phone user sees a white starting window for a moment on a cold start.

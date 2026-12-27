@@ -19,7 +19,7 @@ Fitbit or Google Health cloud sync, an iPhone app, delivering the partner's data
 | ID | Story | Acceptance criteria |
 |---|---|---|
 | US-1 | As the owner, I set up both people once. | Setup saves two people with name and starting weight. Exactly one is "This is me". Weights outside 20–250 kg are rejected with the spec message. |
-| US-2 | As the owner, I pair my scale. **Not built.** | Stepping on the scale during "Find your scale" shows `Found it — <weight> kg` within 15 s. The scale ID is saved. Other `AA BB` scales are ignored afterwards. |
+| US-2 | As the owner, I pair my scale. | Stepping on the scale during "Find your scale" shows `Found it — <weight> kg` within 15 s (checked on the phone). The scale ID is saved. Other `AA BB` scales are ignored afterwards. `PairingTest`: `autoPairsWhenOneScale`, `noAutoPairWithTwoScales`, `autoPairTriedOnce`, `otherScaleIgnoredWhenPaired`, `anyScaleAcceptedWhenUnpaired`, `filterCarriesScaleId`, `restartStopsFirst`. `FindScaleTest`: `showsLookingThenFound`, `measuringPacketIgnored`, `newerScaleReplacesShown`, `useThisScalePairsAndSaves`, `alreadySavedWeighInNotDoubled`, `timeoutShowsTryAgain`, `bluetoothOffShowsTryAgain`, `opensOnceWhenUnpaired`, `doesNotOpenWhenPaired`. |
 | US-3 | As the owner, my weigh-in is saved without opening the app. | With the app closed and the screen off, a weigh-in appears in Readings and Health Connect within 2 minutes. The parser test decodes every final packet in `docs/scale-capture-2026-11-22.txt` as 67.65 kg. |
 | US-4 | One weigh-in makes one reading. | Locked packets repeated for 30 s produce exactly one reading (unit test on the dedupe rule). |
 | US-5 | Readings are attributed to the right person. | `AssignTest` and `DbTest` (`refsUseSevenDayAverage`, `luggageHeldBack`) cover SPEC rule 3: closest within 2 kg of the 7-day reference with a 2 kg margin assigns; ties, guests, bags and far-off readings stay unassigned. |
@@ -38,6 +38,8 @@ Fitbit or Google Health cloud sync, an iPhone app, delivering the partner's data
 | US-18 | I can download all weigh-ins as a CSV. | `CsvExportTest.*` (header and order, unassigned and hidden, name quoting, local time). `SettingsTest.dataRowExists`. |
 | US-19 | The blob shows up at empty states and milestones, never for weight changes. | `HomeTest`: `emptyRangeShowsSearchSticker`, `dayWithoutTodayShowsRun`. `RowActionsTest.deleteDialogHasPeek`. `LiveUpdateTest.firstWeighInMessage`. |
 | US-20 | My History shows the latest 5 weigh-ins of a month, and I can show the rest. | `HomeTest`: `historyShowsFiveThenMore`, `showMoreRevealsAll`, `fiveRowsNoButton`, `switchingMonthResetsToFive`. |
+| US-21 | Blob-log keeps listening without me reopening it. | A 15-minute system job starts the scan again and survives restarts. `BootTest`: `keepJobScheduledOnceAndPersisted`, `keepJobStartsScan`. Toggling Bluetooth is still to be checked on the phone. |
+| US-22 | I can see whether Blob-log is listening and when it last caught a weigh-in. | Settings → Scale shows `<status> · <last>`. `PairingTest`: `statusTexts`, `deletedWeighInStillCounts`. `SettingsTest.scaleRowWhenPairedAndNot`. |
 
 ## Decisions
 
@@ -61,6 +63,7 @@ Fitbit or Google Health cloud sync, an iPhone app, delivering the partner's data
 | D-17 | Switching to Just me asks first, and each weigh-in logs the mode and reference weights | Owner, 2026-11-29: a second-person weigh-in was held back because the app was in Just me, and nobody remembered switching. One tap switched silently. Picked option A (a confirm dialog) and the log line so the next case can be proven. |
 | D-18 | Weigh-ins are left out of Google cloud backup; direct phone-to-phone transfer stays allowed | Audit recommendation, accepted by the owner ("Fix all"), 2026-12-27. Weight is health data, and the app promises nothing goes to the cloud. |
 | D-15 | History shows 5 rows, then "Show N more" | Owner, 2026-11-29: "Otherwise there is just a long list of weigh-ins." One tap shows the rest of the month; it resets to 5 on any switch. |
+| D-19 | Listening is kept up by a 15-minute check, not a permanent notification | Owner approved the design, 2026-12-27. A closed app isn't told about Bluetooth changes. A service would be instant but always on screen. |
 
 ## Backlog
 

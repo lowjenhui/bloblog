@@ -112,9 +112,9 @@ Cut from the blob sticker sheet. They only appear when something is empty, needs
 |---|---|
 | question | the "Whose?" banner and row |
 | peek | an empty month, and above the delete dialog title |
-| scale | first run, and the "Saved" toast |
+| scale | first run, Find your scale, and the "Saved" toast |
 | wave | setup, and the People intro |
-| bluetooth | Bluetooth off |
+| bluetooth | Bluetooth off, and no scale found |
 | heart | Health Connect not connected |
 | sleep | listening failed |
 | search | an empty graph range |
@@ -123,7 +123,7 @@ Cut from the blob sticker sheet. They only appear when something is empty, needs
 | notebook | the Settings Data row, and the "Saved <file>" message |
 | love | unused |
 
-Sizes: 24 in rows, 28 in the notice strip, 32 beside headings, 36 in messages, 40 in the Data row, 48 in empty states, 56 in dialogs. Every sticker has a 10 px transparent margin.
+Sizes: 24 in rows, 28 in the notice strip, 32 beside headings, 36 in messages, 40 in the Data row, 48 in empty states, 56 in dialogs, 96 on Find your scale. Every sticker has a 10 px transparent margin.
 
 ## Decided layout options kept for reference
 

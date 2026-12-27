@@ -2,17 +2,12 @@ package app.bloblog
 
 import android.Manifest
 import android.app.PendingIntent
-import android.app.job.JobInfo
-import android.app.job.JobParameters
-import android.app.job.JobScheduler
-import android.app.job.JobService
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.BluetoothLeScanner
 import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.BroadcastReceiver
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -28,23 +23,51 @@ const val ACTION_READING_SAVED = "app.bloblog.READING_SAVED"
 object Scanner {
     enum class State { LISTENING, NO_PERMISSION, BLUETOOTH_OFF, FAILED }
 
+    // The outcome of the last start that reached the system; null once the scan may be gone.
+    @Volatile private var lastStart: State? = null
+
     /** Registers a system-held scan that wakes [ScanReceiver] even when the app is closed. Safe to call repeatedly. */
     fun start(context: Context): State {
+        // Checked inline, not through allowed(), so lint can see it guards the scan calls.
         if (context.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED)
-            return State.NO_PERMISSION
-        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
-        val scanner = adapter?.takeIf { it.isEnabled }?.bluetoothLeScanner ?: return State.BLUETOOTH_OFF
-        // Filter on the AA BB header so the system only wakes us for QN/Yolanda scale broadcasts.
-        val filter = ScanFilter.Builder()
-            .setManufacturerData(ScalePacket.MANUFACTURER_ID, byteArrayOf(0xAA.toByte(), 0xBB.toByte()), byteArrayOf(-1, -1))
-            .build()
+            return State.NO_PERMISSION.also { lastStart = null }
+        // The database must not be able to stop the scan.
+        val wasPaired = ScalePrefs.get(context) != null
+        runCatching { ScalePrefs.autoPair(context, Db.get(context)) }.onFailure { Log.w("Bloblog", "auto-pair failed", it) }
+        val scanner = bleScanner(context) ?: return State.BLUETOOTH_OFF.also { lastStart = null }
+        val paired = ScalePrefs.get(context)
+        // A second start doesn't replace the filter of a running scan, so stop it first if pairing just happened.
+        if (!wasPaired && paired != null) scanner.stopScan(pendingIntent(context))
         val settings = ScanSettings.Builder()
             .setScanMode(ScanSettings.SCAN_MODE_BALANCED)
             .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
             .build()
-        val code = scanner.startScan(listOf(filter), settings, pendingIntent(context))
-        return if (code == 0) State.LISTENING else State.FAILED.also { Log.w("Bloblog", "startScan failed: $code") }
+        val code = scanner.startScan(listOf(scanFilter(paired)), settings, pendingIntent(context))
+        val state = if (code == 0) State.LISTENING else State.FAILED.also { Log.w("Bloblog", "startScan failed: $code") }
+        return state.also { lastStart = it }
     }
+
+    /** Stops the running scan and starts it again, so a newly paired scale's filter applies. */
+    fun restart(context: Context): State {
+        if (context.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED)
+            bleScanner(context)?.stopScan(pendingIntent(context))
+        return start(context)
+    }
+
+    /** Whether we're listening, without a new scan start unless this process has none to report. */
+    fun state(context: Context): State = when {
+        !allowed(context) -> State.NO_PERMISSION.also { lastStart = null }
+        bleScanner(context) == null -> State.BLUETOOTH_OFF.also { lastStart = null }
+        else -> lastStart ?: start(context)
+    }
+
+    @androidx.annotation.VisibleForTesting fun resetForTests() { lastStart = null }
+
+    private fun allowed(context: Context) =
+        context.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+
+    private fun bleScanner(context: Context) =
+        context.getSystemService(BluetoothManager::class.java)?.adapter?.takeIf { it.isEnabled }?.bluetoothLeScanner
 
     private fun pendingIntent(context: Context) = PendingIntent.getBroadcast(
         context, 0, Intent(context, ScanReceiver::class.java),
@@ -77,8 +100,16 @@ class ScanReceiver : BroadcastReceiver() {
     }
 }
 
+/** The AA BB header, so the system only wakes us for QN/Yolanda scales; with [scaleId], only for that one. */
+internal fun scanFilter(scaleId: String?): ScanFilter {
+    val data = byteArrayOf(0xAA.toByte(), 0xBB.toByte()) + (scaleId?.chunked(2)?.map { it.toInt(16).toByte() }?.toByteArray() ?: byteArrayOf())
+    return ScanFilter.Builder().setManufacturerData(ScalePacket.MANUFACTURER_ID, data, ByteArray(data.size) { -1 }).build()
+}
+
 /** Saves, assigns and (for the owner) sends one weigh-in. Returns the reading id, or null if it was not saved. */
 suspend fun handleWeighIn(context: Context, db: Db, p: ScalePacket, raw: ByteArray, nowMs: Long, hc: HcPort = hcPort(context)): Long? {
+    val paired = ScalePrefs.get(context)
+    if (paired != null && p.scaleId != paired) return null // checked again here: a scan registered before pairing may still run
     val id = db.saveIfNew(p, nowMs, raw) ?: return null
     val mode = ModePrefs.get(context, db)
     val refs = db.refs(nowMs, mode)
@@ -104,32 +135,8 @@ class BootReceiver : BroadcastReceiver() {
         // Any app can send an explicit intent, and repeated scan starts get throttled.
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val state = Scanner.start(context)
+        ScanKeepJob.ensure(context)
         // A missing permission needs the app opened; the rest can clear by themselves.
         if (state == Scanner.State.BLUETOOTH_OFF || state == Scanner.State.FAILED) ScanRetryJob.schedule(context)
-    }
-}
-
-/** Retries the scan, backing off from 30 s, after a boot that couldn't start it (e.g. Bluetooth off). */
-class ScanRetryJob : JobService() {
-    override fun onStartJob(params: JobParameters): Boolean {
-        val state = Scanner.start(this)
-        if (state != Scanner.State.BLUETOOTH_OFF && state != Scanner.State.FAILED) return false
-        jobFinished(params, true)
-        return true
-    }
-
-    override fun onStopJob(params: JobParameters) = true
-
-    companion object {
-        private const val JOB_ID = 1
-
-        fun schedule(context: Context) {
-            context.getSystemService(JobScheduler::class.java).schedule(
-                JobInfo.Builder(JOB_ID, ComponentName(context, ScanRetryJob::class.java))
-                    .setMinimumLatency(30_000)
-                    .setBackoffCriteria(30_000, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
-                    .build()
-            )
-        }
     }
 }

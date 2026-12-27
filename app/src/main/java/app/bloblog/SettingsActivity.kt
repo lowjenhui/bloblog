@@ -1,5 +1,6 @@
 package app.bloblog
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.ContextThemeWrapper
 import android.view.Gravity
@@ -20,11 +21,12 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 
-/** Settings: People, Appearance and Data (spec §5.3). */
+/** Settings: People, Appearance, Scale and Data (spec §5.3). */
 class SettingsActivity : ComponentActivity() {
     internal val rows = RowActions(this) {}
     private lateinit var col: LinearLayout
     private var fileName = ""
+    private var scanState = Scanner.State.NO_PERMISSION // read on resume: render() must never start a scan
     private val save = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri == null) return@registerForActivityResult
         lifecycleScope.launch {
@@ -42,7 +44,12 @@ class SettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(16)) }
         setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(col) })
-        render()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        scanState = Scanner.state(this)
+        render() // here, so it's fresh after Find your scale
     }
 
     private fun render() {
@@ -81,10 +88,18 @@ class SettingsActivity : ComponentActivity() {
             col.addView(themeRow(t, t.name.lowercase().replaceFirstChar { it.uppercase() }, desc, !match && t == ThemePrefs.get(this)))
         }
 
+        col.addView(text("Scale", 16f, R.attr.bl_text, bold = true), lp(top = 32))
+        col.addView(text(scaleStatus(scanState, db.lastCaughtAt(), System.currentTimeMillis(), ZoneId.systemDefault()), 14f, R.attr.bl_text), lp(top = 8))
+        col.addView(text(if (ScalePrefs.get(this) != null) "Use a different scale ›" else "Find your scale ›", 14f, R.attr.bl_text).apply {
+            gravity = Gravity.CENTER_VERTICAL; minHeight = dp(48)
+            background = tapBackground()
+            setOnClickListener { startActivity(Intent(this@SettingsActivity, FindScaleActivity::class.java)) }
+        }, lp(top = 4))
+
         col.addView(text("Data", 16f, R.attr.bl_text, bold = true), lp(top = 32))
         col.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(56)
-            isClickable = true; background = obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground)).run { getDrawable(0).also { recycle() } }
+            isClickable = true; background = tapBackground()
             setOnClickListener { fileName = "blob-log-${LocalDate.now()}.csv"; save.launch(fileName) }
             addView(ImageView(this@SettingsActivity).apply { setImageResource(R.drawable.blob_notebook); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
                 LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(12) })
@@ -95,6 +110,8 @@ class SettingsActivity : ComponentActivity() {
             })
         }, lp(top = 8))
     }
+
+    private fun tapBackground() = obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground)).run { getDrawable(0).also { recycle() } }
 
     private fun modeControl(mode: PeopleMode, db: Db) = LinearLayout(this).apply {
         fill(R.attr.bl_surfaceGrey, 20, inset = true)
