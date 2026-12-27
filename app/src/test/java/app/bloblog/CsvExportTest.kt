@@ -4,13 +4,32 @@ import android.content.ContentValues
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.ZoneId
 import java.time.ZoneOffset
+
+/** A Save-to target: records the open mode, and fails name lookups like a provider that dropped its grant. */
+class FakeProvider : android.content.ContentProvider() {
+    var mode: String? = null
+    val file by lazy { java.io.File(context!!.cacheDir, "out.csv") }
+    override fun openFile(uri: android.net.Uri, mode: String): android.os.ParcelFileDescriptor {
+        this.mode = mode
+        return android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.parseMode(mode))
+    }
+    override fun onCreate() = true
+    override fun query(uri: android.net.Uri, projection: Array<String>?, selection: String?, args: Array<String>?, sort: String?): android.database.Cursor =
+        throw SecurityException("no grant")
+    override fun getType(uri: android.net.Uri): String? = null
+    override fun insert(uri: android.net.Uri, values: ContentValues?): android.net.Uri? = null
+    override fun delete(uri: android.net.Uri, selection: String?, args: Array<String>?) = 0
+    override fun update(uri: android.net.Uri, values: ContentValues?, selection: String?, args: Array<String>?) = 0
+}
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -26,6 +45,21 @@ class CsvExportTest {
             put("taken_at", at); put("weight_centi", centi); put("scale_id", "s"); put("raw_hex", "")
             if (person != null) put("person_id", person); put("hc_written", if (written) 1 else 0)
         })
+    }
+
+    private fun provider(): FakeProvider = Robolectric.buildContentProvider(FakeProvider::class.java).create("fake").get()
+    private val uri = android.net.Uri.parse("content://fake/out.csv")
+
+    @Test fun overwritingTruncates() {
+        val p = provider()
+        writeCsv(context.contentResolver, uri, head)
+        assertEquals("wt", p.mode)
+        assertEquals(head, p.file.readText())
+    }
+
+    @Test fun displayNameSurvivesProviderError() {
+        provider()
+        assertNull(displayName(context.contentResolver, uri))
     }
 
     @Test fun csvHeaderAndOrder() {

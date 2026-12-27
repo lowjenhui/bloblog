@@ -7,11 +7,12 @@ data class ScalePacket(val scaleId: String, val status: Int, val weightCentiKg: 
     val isFinal get() = status and 0x20 != 0 && weightCentiKg > 0
 
     /** Spec rule 2: a final packet counts unless it repeats the last saved weight (±0.1 kg) within 120 s. */
+    // abs: a phone clock moved back a long way must not swallow weigh-ins until it catches up.
     fun shouldSave(last: Pair<Long, Int>?, nowMs: Long): Boolean {
         if (!isFinal) return false
         if (last == null) return true
         val (lastMs, lastWeight) = last
-        return nowMs - lastMs > 120_000 || abs(weightCentiKg - lastWeight) > 10
+        return abs(nowMs - lastMs) > 120_000 || abs(weightCentiKg - lastWeight) > 10
     }
 
     companion object {

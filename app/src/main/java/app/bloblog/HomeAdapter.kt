@@ -21,7 +21,6 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.text.SimpleDateFormat
 import java.util.Locale
 
 sealed interface HomeItem {
@@ -58,7 +57,7 @@ fun Person.lineAttr() = if (order == 0) R.attr.bl_ownerLine else R.attr.bl_secon
 fun Person.dotAttr() = if (order == 0) R.attr.bl_ownerDot else R.attr.bl_secondDot
 fun Person.textAttr() = if (order == 0) R.attr.bl_ownerText else R.attr.bl_secondText
 
-private val rowFmt = SimpleDateFormat("EEE d MMM · HH:mm", Locale.ENGLISH)
+private val rowFmt = DateTimeFormatter.ofPattern("EEE d MMM · HH:mm", Locale.ENGLISH)
 
 class HomeAdapter(
     private val items: List<HomeItem>,
@@ -231,7 +230,7 @@ class HomeAdapter(
             LinearLayout.LayoutParams(c.dp(24), c.dp(24)).apply { marginEnd = c.dp(8) })
         line.addView(TextView(c).apply {
             textSize = 14f; setTextColor(c.token(R.attr.bl_text))
-            val t = rowFmt.format(r.takenAt); val cut = t.indexOf(" · ")
+            val t = rowFmt.format(java.time.Instant.ofEpochMilli(r.takenAt).atZone(ZoneId.systemDefault())); val cut = t.indexOf(" · ")
             text = SpannableString(t).apply { setSpan(ForegroundColorSpan(c.token(R.attr.bl_textMuted)), cut, t.length, 0) }
         })
         if (notSent) line.addView(text(c, " · not sent yet", 14f, R.attr.bl_warnText))

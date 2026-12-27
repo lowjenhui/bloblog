@@ -11,10 +11,15 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
-import java.text.SimpleDateFormat
-import java.util.Date
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** The Health Connect calls the row actions need; tests replace it with a fake. */
@@ -30,7 +35,9 @@ class RowActions(
     private val hc: HcPort = hcPort(a),
     private val onChanged: () -> Unit,
 ) {
-    private val whenFmt = SimpleDateFormat("EEE d MMM · HH:mm", Locale.ENGLISH)
+    private val whenFmt = DateTimeFormatter.ofPattern("EEE d MMM · HH:mm", Locale.ENGLISH)
+    // The zone is read each time: the phone can change time zone while the app is running.
+    private fun whenText(ms: Long) = whenFmt.format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
     private fun kg(centi: Int) = "%.2f kg".format(Locale.ROOT, centi / 100.0)
 
     fun openRowSheet(readingId: Long) {
@@ -49,7 +56,7 @@ class RowActions(
         }, LinearLayout.LayoutParams(a.dp(32), a.dp(32)).apply { marginEnd = a.dp(12) })
         val titles = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         titles.addView(label(kg(r.weightCentiKg), 16f, R.attr.bl_text, bold = true))
-        titles.addView(label("${whenFmt.format(Date(r.takenAt))} · ${owner?.name ?: "not assigned"}", 12f, R.attr.bl_textMuted))
+        titles.addView(label("${whenText(r.takenAt)} · ${owner?.name ?: "not assigned"}", 12f, R.attr.bl_textMuted))
         head.addView(titles)
         col.addView(head)
 
@@ -102,7 +109,7 @@ class RowActions(
         }
         val dialog = MaterialAlertDialogBuilder(a)
             .setCustomTitle(title)
-            .setMessage("${kg(r.weightCentiKg)} on ${whenFmt.format(Date(r.takenAt)).replace(" · ", " at ")}. If it was sent to Health Connect, it's removed there too. This can't be undone.")
+            .setMessage("${kg(r.weightCentiKg)} on ${whenText(r.takenAt).replace(" · ", " at ")}. If it was sent to Health Connect, it's removed there too. This can't be undone.")
             .setNegativeButton("Cancel") { _, _ -> onKept() }
             .setPositiveButton("Delete") { _, _ -> a.lifecycleScope.launch { if (!deleteReading(readingId)) onKept() } }
             .setOnCancelListener { onKept() }
@@ -112,35 +119,41 @@ class RowActions(
         }
     }
 
-    suspend fun moveReading(readingId: Long, toPersonId: Long): Boolean = HealthConnect.lock.withLock {
-        val db = Db.get(a)
-        val r = db.reading(readingId) ?: return@withLock false
-        val to = db.people().firstOrNull { it.id == toPersonId } ?: return@withLock false
-        if (r.written && !to.isMe && !hc.remove(readingId)) return@withLock hcFailed()
+    suspend fun moveReading(readingId: Long, toPersonId: Long): Boolean = change(readingId) { db, r ->
+        val to = db.people().firstOrNull { it.id == toPersonId } ?: return@change null
+        if (r.written && !to.isMe && !hc.remove(readingId)) return@change false
         db.setPerson(readingId, toPersonId)
         if (to.isMe) HealthConnect.writeIfDue(a, hc, readingId)
-        done(readingId)
+        true
     }
 
-    suspend fun deleteReading(readingId: Long): Boolean = HealthConnect.lock.withLock {
-        val db = Db.get(a)
-        val r = db.reading(readingId) ?: return@withLock false
-        if (r.written && !hc.remove(readingId)) return@withLock hcFailed()
+    suspend fun deleteReading(readingId: Long): Boolean = change(readingId) { db, r ->
+        if (r.written && !hc.remove(readingId)) return@change false
         db.delete(readingId)
-        done(readingId)
+        true
+    }
+
+    /**
+     * Runs [act] on the reading under the Health Connect lock: true if done, false if Health Connect failed,
+     * null if there was nothing to do. It finishes even if the screen closes, so Health Connect and the database
+     * agree; only then is the screen touched, and only if it is still there.
+     */
+    private suspend fun change(readingId: Long, act: suspend (Db, Reading) -> Boolean?): Boolean {
+        val ok = withContext(NonCancellable) {
+            HealthConnect.lock.withLock {
+                val db = Db.get(a)
+                val r = db.reading(readingId) ?: return@withLock null
+                act(db, r).also { if (it == true) Notifications.cancel(a, readingId) }
+            }
+        }
+        currentCoroutineContext().ensureActive()
+        if (ok == true) onChanged() else if (ok == false) toast("Couldn't update Health Connect. Try again.", sticker = null)
+        return ok == true
     }
 
     fun showSaved(name: String, centi: Int) = toast("Saved ${kg(centi)} for $name")
     fun showFirst(p: Person) = toast("${if (p.isMe) "Your" else "${p.name}'s"} first weigh-in!", R.drawable.blob_cheer)
     fun showMatched(count: Int, name: String) = toast("Matched $count earlier weigh-in${if (count == 1) "" else "s"} to $name")
-
-    private fun hcFailed(): Boolean { toast("Couldn't update Health Connect. Try again.", sticker = null); return false }
-
-    private fun done(readingId: Long): Boolean {
-        Notifications.cancel(a, readingId)
-        onChanged()
-        return true
-    }
 
     /** The last message this screen chose to show; tests read it instead of Material's view internals. */
     var lastMessage: String? = null

@@ -288,4 +288,30 @@ class HomeTest {
         add(me, now - hour, 6500); add(second, now - 20 * day, 5500)
         assertTrue(listTexts(compare()).contains("Today\nAlex is at 65.00 kg, no change.\nSam Lee has no weigh-ins that week."))
     }
+
+    @Test fun rowTimesFollowTimeZone() {
+        val before = java.util.TimeZone.getDefault()
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"))
+            val p = db().me()!!.id
+            val at = now - hour
+            add(p, at, 6500)
+            val a = home()
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Tokyo"))
+            a.selectTab(p); layOut(a)
+            val label = DateTimeFormatter.ofPattern("EEE d MMM · HH:mm", Locale.ENGLISH)
+                .format(java.time.Instant.ofEpochMilli(at).atZone(ZoneId.of("Asia/Tokyo")))
+            assertTrue(listTexts(a).contains(label))
+        } finally {
+            java.util.TimeZone.setDefault(before)
+        }
+    }
+
+    @Test fun notificationReusesHome() {
+        shadowOf(context as android.app.Application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        Notifications.unassigned(context, Reading(3, now, 8120, null, false))
+        val n = shadowOf(context.getSystemService(android.app.NotificationManager::class.java)).allNotifications.single()
+        val want = android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
+        assertEquals(want, shadowOf(n.contentIntent).savedIntent.flags and want)
+    }
 }

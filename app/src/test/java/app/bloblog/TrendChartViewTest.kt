@@ -68,4 +68,27 @@ class TrendChartViewTest {
         v.showPerson(listOf(Pt(now - 8 * day, 6000), Pt(now - 2 * day, 7000)), Range.WEEK, R.attr.bl_ownerLine, R.attr.bl_ownerDot, now, 6500)
         assertEquals("Weight trend, week. 1 weigh-ins from 70.0 to 70.0 kg. 7-day average now 65.00 kg.", v.contentDescription)
     }
+
+    @Test fun axisCoversAverageLine() {
+        val pts = (8..13).map { Pt(now - it * day, 6720) } + (0..6).map { Pt(now - it * day, 6600) }
+        val v = view()
+        v.showPerson(pts, Range.WEEK, R.attr.bl_ownerLine, R.attr.bl_ownerDot, now, 6600)
+        val drawn = avg7Segments(pts).flatten().filter { it.first >= now - 7 * day }
+        drawn.forEach { assertTrue("${it.second} outside ${v.axis}", it.second in v.axis.lo..v.axis.hi) }
+    }
+
+    private fun dayLabels(hour: Int): List<Pair<Float, String>> {
+        val at = java.time.LocalDate.of(2026, 12, 20).atTime(hour, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        return view().apply { showPerson(emptyList(), Range.DAY, R.attr.bl_ownerLine, R.attr.bl_ownerDot, at, 6500) }.xLabels
+    }
+
+    @Test fun noonLabelAtTruePosition() {
+        val labels = dayLabels(18)
+        assertEquals(listOf("00:00", "12:00", "now"), labels.map { it.second })
+        assertEquals(12f / 18f, labels[1].first, 0.001f)
+    }
+
+    @Test fun noNoonLabelInTheMorning() = assertEquals(listOf("00:00", "now"), dayLabels(8).map { it.second })
+
+    @Test fun noNoonLabelBesideNow() = assertEquals(listOf("00:00", "now"), dayLabels(13).map { it.second })
 }

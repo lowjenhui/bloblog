@@ -51,4 +51,14 @@ class ScalePacketTest {
         assertTrue(p.shouldSave(0L to 6700, 10_000L)) // different person/weight
         assertFalse(p.shouldSave(0L to 6760, 10_000L)) // within 0.1 kg
     }
+
+    @Test fun clockMovedBackIsNewWeighIn() {
+        val p = ScalePacket.parse(capture.last())!!
+        assertTrue(p.shouldSave(86_400_000L to 6765, 0L))
+    }
+
+    @Test fun smallClockCorrectionIsSameWeighIn() {
+        val p = ScalePacket.parse(capture.last())!!
+        assertFalse(p.shouldSave(10_000L to 6765, 5_000L))
+    }
 }

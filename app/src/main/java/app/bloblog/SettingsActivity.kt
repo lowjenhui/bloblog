@@ -28,16 +28,12 @@ class SettingsActivity : ComponentActivity() {
     private val save = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri == null) return@registerForActivityResult
         lifecycleScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    val csv = weighInsCsv(Db.get(this@SettingsActivity), ZoneId.systemDefault())
-                    contentResolver.openOutputStream(uri)!!.use { it.write(csv.toByteArray(Charsets.UTF_8)) }
-                }.isSuccess
-            }
             // The picker may rename the file, and fileName is lost if the screen was recreated: ask for the real name.
-            val shown = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: fileName
-            if (ok) rows.toast("Saved $shown", R.drawable.blob_notebook) else rows.toast("Couldn't save the file. Try again.", null)
+            val (ok, name) = withContext(Dispatchers.IO) {
+                val ok = runCatching { writeCsv(contentResolver, uri, weighInsCsv(Db.get(this@SettingsActivity), ZoneId.systemDefault())) }.isSuccess
+                ok to if (ok) displayName(contentResolver, uri) else null
+            }
+            if (ok) rows.toast("Saved ${name ?: fileName}", R.drawable.blob_notebook) else rows.toast("Couldn't save the file. Try again.", null)
         }
     }
 

@@ -6,20 +6,22 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import java.time.YearMonth
 import java.time.ZoneId
+import java.util.UUID
 
-data class Reading(val id: Long, val takenAt: Long, val weightCentiKg: Int, val personId: Long?, val written: Boolean)
+data class Reading(val id: Long, val takenAt: Long, val weightCentiKg: Int, val personId: Long?, val written: Boolean, val hcId: String = "reading-$id")
 data class Person(val id: Long, val name: String, val isMe: Boolean, val order: Int)
 
-class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "bloblog.db", null, 2) {
+class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "bloblog.db", null, 3) {
     private val app = context.applicationContext
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE reading (id INTEGER PRIMARY KEY, taken_at INTEGER NOT NULL, " +
                 "weight_centi INTEGER NOT NULL, scale_id TEXT NOT NULL, raw_hex TEXT NOT NULL, " +
-                "person_id INTEGER, hc_written INTEGER NOT NULL DEFAULT 0)"
+                "person_id INTEGER, hc_written INTEGER NOT NULL DEFAULT 0, hc_id TEXT)"
         )
         db.execSQL(PERSON_TABLE)
+        db.execSQL(LAST_CAPTURE_TABLE)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
@@ -28,28 +30,53 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "blobl
             db.execSQL("ALTER TABLE reading ADD COLUMN person_id INTEGER")
             db.execSQL("ALTER TABLE reading ADD COLUMN hc_written INTEGER NOT NULL DEFAULT 0")
         }
+        if (old < 3) {
+            db.execSQL("ALTER TABLE reading ADD COLUMN hc_id TEXT") // null: a legacy "reading-<row id>"
+            db.execSQL(LAST_CAPTURE_TABLE)
+        }
     }
 
     /** Saves [p] if it is a new weigh-in (spec rule 2). Returns the new reading id, or null if not saved. */
     @Synchronized
     fun saveIfNew(p: ScalePacket, nowMs: Long, raw: ByteArray): Long? {
-        val last = latest(1).firstOrNull()?.let { it.takenAt to it.weightCentiKg }
+        // Kept apart from the readings, so deleting a weigh-in doesn't let its late packets save it again.
+        // Empty only just after an upgrade or install: the newest reading stands in.
+        val last = lastCapture() ?: latest(1).firstOrNull()?.let { it.takenAt to it.weightCentiKg }
         if (!p.shouldSave(last, nowMs)) return null
-        return writableDatabase.insert("reading", null, ContentValues().apply {
-            put("taken_at", nowMs)
-            put("weight_centi", p.weightCentiKg)
-            put("scale_id", p.scaleId)
-            put("raw_hex", raw.joinToString(" ") { "%02x".format(it) })
-        })
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val id = db.insertOrThrow("reading", null, ContentValues().apply {
+                put("taken_at", nowMs)
+                put("weight_centi", p.weightCentiKg)
+                put("scale_id", p.scaleId)
+                put("raw_hex", raw.joinToString(" ") { "%02x".format(it) })
+                put("hc_id", "reading-${UUID.randomUUID()}") // row ids repeat after a reinstall
+            })
+            db.execSQL("INSERT OR REPLACE INTO last_capture VALUES (1, ?, ?)", arrayOf(nowMs, p.weightCentiKg))
+            db.setTransactionSuccessful()
+            return id
+        } finally {
+            db.endTransaction()
+        }
     }
+
+    private fun lastCapture(): Pair<Long, Int>? =
+        readableDatabase.rawQuery("SELECT taken_at, weight_centi FROM last_capture", null)
+            .use { if (it.moveToFirst()) it.getLong(0) to it.getInt(1) else null }
 
     private fun readings(where: String = "", vararg args: Any, limit: Int? = null): List<Reading> =
         readableDatabase.rawQuery(
-            "SELECT id, taken_at, weight_centi, person_id, hc_written FROM reading $where ORDER BY taken_at DESC" +
+            "SELECT id, taken_at, weight_centi, person_id, hc_written, hc_id FROM reading $where ORDER BY taken_at DESC" +
                 if (limit != null) " LIMIT $limit" else "", // limit is an Int, never user text
             args.map { it.toString() }.toTypedArray()
         ).use { c ->
-            buildList { while (c.moveToNext()) add(Reading(c.getLong(0), c.getLong(1), c.getInt(2), if (c.isNull(3)) null else c.getLong(3), c.getInt(4) == 1)) }
+            buildList {
+                while (c.moveToNext()) {
+                    val id = c.getLong(0)
+                    add(Reading(id, c.getLong(1), c.getInt(2), if (c.isNull(3)) null else c.getLong(3), c.getInt(4) == 1, c.getString(5) ?: "reading-$id"))
+                }
+            }
         }
 
     fun latest(limit: Int = 500) = readings(limit = limit)
@@ -145,5 +172,7 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "blobl
 
         private const val PERSON_TABLE = "CREATE TABLE person (id INTEGER PRIMARY KEY, name TEXT NOT NULL, " +
             "start_weight_centi INTEGER NOT NULL, is_me INTEGER NOT NULL)"
+        private const val LAST_CAPTURE_TABLE = "CREATE TABLE last_capture (id INTEGER PRIMARY KEY, " +
+            "taken_at INTEGER NOT NULL, weight_centi INTEGER NOT NULL)"
     }
 }

@@ -16,8 +16,8 @@ Why: a weigh-in from the second person was held back on 2026-11-29 because the a
 - Replace `Log.i("Bloblog", "saved ${...} kg")` with one line logged **after** assigning, built by a small pure function in `Scanner.kt` so it can be tested:
   `internal fun captureLog(weightCentiKg: Int, mode: PeopleMode, refs: Map<Long, Int>, names: Map<Long, String>, personId: Long?): String`
 - Format (two decimals, people in the order of `refs` entries sorted by id):
-  - `saved 80.80 kg · mode DUO · refs Alex 66.17, Sam Lee 82.10 → Sam Lee`
-  - `saved 80.80 kg · mode SOLO · refs Alex 66.17 → unassigned`
+  - `saved 81.00 kg · mode DUO · refs Alex 65.70, Sam Lee 81.50 → Sam Lee`
+  - `saved 81.00 kg · mode SOLO · refs Alex 65.70 → unassigned`
 - Use `Locale.ROOT` for number formatting. Compute the mode and refs once and reuse them for `assign`.
 
 ## Tests (Robolectric, `@Config(sdk = [35])`)

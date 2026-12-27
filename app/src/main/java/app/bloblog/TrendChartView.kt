@@ -38,9 +38,11 @@ class TrendChartView(context: Context, attrs: AttributeSet? = null) : View(conte
     private var lineAttrs = emptyList<Int>()
     private var compare = false
 
-    private var axis = Axis(0.0, 0.5, 1.0)
+    internal var axis = Axis(0.0, 0.5, 1.0)
+        private set
     private var signed = false
-    private var xLabels = emptyList<Pair<Float, String>>() // fraction, label
+    internal var xLabels = emptyList<Pair<Float, String>>() // fraction, label
+        private set
     private var scrub: Int? = null
 
     fun showPerson(pts: List<Pt>, range: Range, lineAttr: Int, dotAttr: Int, nowMs: Long, emptyCenti: Int) {
@@ -53,9 +55,15 @@ class TrendChartView(context: Context, attrs: AttributeSet? = null) : View(conte
         val all = avg7Segments(pts.filter { it.at <= end })
         segs = if (range == Range.DAY) emptyList() else all.map { s -> s.filter { it.first >= start } }.filter { it.isNotEmpty() }
         avgByAt = all.flatten().toMap()
-        axis = axisFor(this.pts.map { it.centi / 100.0 }.ifEmpty { listOf(emptyCenti / 100.0) })
+        // the average line can run outside the dots, when it takes in days before [start]
+        axis = axisFor((this.pts.map { it.centi / 100.0 } + segs.flatten().map { it.second }).ifEmpty { listOf(emptyCenti / 100.0) })
         xLabels = when (range) {
-            Range.DAY -> listOf(0f to "00:00", 0.5f to "12:00", 1f to "now")
+            Range.DAY -> {
+                val noon = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate().atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+                val at = (noon - start).toFloat() / (end - start)
+                // past 0.8 it would run into "now"; before noon it is past 1
+                listOfNotNull(0f to "00:00", if (at <= 0.8f) at to "12:00" else null, 1f to "now")
+            }
             Range.YEAR -> (0..4).map { it / 4f to monthName(start + (end - start) * it / 4, zone) }
             else -> listOf(0f, 0.5f, 1f).map { it to dayLabel(start + ((end - start) * it).toLong(), zone) }
         }

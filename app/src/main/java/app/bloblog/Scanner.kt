@@ -2,12 +2,17 @@ package app.bloblog
 
 import android.Manifest
 import android.app.PendingIntent
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.BluetoothLeScanner
 import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -98,6 +103,33 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         // Any app can send an explicit intent, and repeated scan starts get throttled.
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-        Scanner.start(context)
+        val state = Scanner.start(context)
+        // A missing permission needs the app opened; the rest can clear by themselves.
+        if (state == Scanner.State.BLUETOOTH_OFF || state == Scanner.State.FAILED) ScanRetryJob.schedule(context)
+    }
+}
+
+/** Retries the scan, backing off from 30 s, after a boot that couldn't start it (e.g. Bluetooth off). */
+class ScanRetryJob : JobService() {
+    override fun onStartJob(params: JobParameters): Boolean {
+        val state = Scanner.start(this)
+        if (state != Scanner.State.BLUETOOTH_OFF && state != Scanner.State.FAILED) return false
+        jobFinished(params, true)
+        return true
+    }
+
+    override fun onStopJob(params: JobParameters) = true
+
+    companion object {
+        private const val JOB_ID = 1
+
+        fun schedule(context: Context) {
+            context.getSystemService(JobScheduler::class.java).schedule(
+                JobInfo.Builder(JOB_ID, ComponentName(context, ScanRetryJob::class.java))
+                    .setMinimumLatency(30_000)
+                    .setBackoffCriteria(30_000, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+                    .build()
+            )
+        }
     }
 }

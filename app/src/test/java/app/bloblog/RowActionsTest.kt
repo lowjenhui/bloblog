@@ -23,7 +23,8 @@ private class FakeHc(var removeOk: Boolean = true, var canWrite: Boolean = true)
     val calls = mutableListOf<String>()
     val written = mutableListOf<Long>()
     var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
-    override suspend fun remove(readingId: Long): Boolean { calls += "remove"; return removeOk }
+    var removeGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    override suspend fun remove(readingId: Long): Boolean { removeGate?.await(); calls += "remove"; return removeOk }
     override suspend fun write(r: Reading) { gate?.also { gate = null }?.await(); calls += "write"; written += r.id }
 }
 
@@ -139,5 +140,29 @@ class RowActionsTest {
         sync.join(); move.join()
         assertEquals(listOf(a), fake.written)
         assertEquals(jing, Db(context).reading(b)!!.personId)
+    }
+
+    /** Cancels [act] while it is waiting on Health Connect, as closing the screen does. */
+    private suspend fun kotlinx.coroutines.CoroutineScope.closeMidRemove(act: suspend () -> Unit) {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>(); fake.removeGate = gate
+        val job = launch { act() }
+        yield() // now inside remove
+        job.cancel()
+        gate.complete(Unit)
+        job.join()
+    }
+
+    @Test fun closingScreenMidDeleteStillFinishes() = runBlocking {
+        val id = add(alex, true)
+        closeMidRemove { actions.deleteReading(id) }
+        assertNull(Db(context).reading(id))
+        assertEquals(0, changed)
+    }
+
+    @Test fun closingScreenMidMoveStillFinishes() = runBlocking {
+        val id = add(alex, true)
+        closeMidRemove { actions.moveReading(id, jing) }
+        assertEquals(jing, Db(context).reading(id)!!.personId)
+        assertEquals(0, changed)
     }
 }

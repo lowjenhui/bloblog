@@ -8,8 +8,13 @@ import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.units.Mass
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 
@@ -20,8 +25,15 @@ object HealthConnect {
         if (HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE)
             HealthConnectClient.getOrCreate(context) else null
 
-    suspend fun hasPermission(context: Context): Boolean =
+    /** False if Health Connect can't be asked, so callers carry on without it. */
+    suspend fun hasPermission(context: Context): Boolean = try {
         client(context)?.permissionController?.getGrantedPermissions()?.containsAll(PERMISSIONS) == true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("Bloblog", "Health Connect permission check failed", e)
+        false
+    }
 
     /** Writes [r] and marks it written. On any failure it stays unwritten and [syncPending] retries it. */
     suspend fun write(context: Context, r: Reading) {
@@ -32,9 +44,11 @@ object HealthConnect {
                 time = at,
                 zoneOffset = ZoneId.systemDefault().rules.getOffset(at),
                 weight = Mass.kilograms(r.weightCentiKg / 100.0),
-                metadata = Metadata.autoRecorded(Device(type = Device.TYPE_SCALE), "reading-${r.id}", 0),
+                metadata = Metadata.autoRecorded(Device(type = Device.TYPE_SCALE), r.hcId, 0),
             )))
             Db.get(context).markWritten(r.id, true)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w("Bloblog", "Health Connect write failed", e)
         }
@@ -51,9 +65,12 @@ object HealthConnect {
             return true
         }
         return try {
-            client.deleteRecords(WeightRecord::class, emptyList(), listOf("reading-$readingId"))
+            val hcId = Db.get(context).reading(readingId)?.hcId ?: "reading-$readingId"
+            client.deleteRecords(WeightRecord::class, emptyList(), listOf(hcId))
             Db.get(context).markWritten(readingId, false)
             true
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w("Bloblog", "Health Connect delete failed", e)
             false
@@ -72,7 +89,11 @@ object HealthConnect {
 
     suspend fun syncPending(context: Context, hc: HcPort = hcPort(context)) {
         if (!hc.canWrite()) return
-        Db.get(context).pendingForMe().forEach { r -> lock.withLock { writeIfDue(context, hc, r.id) } }
+        Db.get(context).pendingForMe().forEach { r ->
+            // A write that reached Health Connect must be marked, even if the screen closes meanwhile.
+            withContext(NonCancellable) { lock.withLock { writeIfDue(context, hc, r.id) } }
+            currentCoroutineContext().ensureActive()
+        }
     }
 }
 

@@ -91,7 +91,7 @@ If it prints `mfr 0xffff: aa bb …` lines with a sensible weight, the app shoul
 
 ## Privacy
 
-Readings stay on the phone: in the app's database, and in Health Connect for the owner. The app reads nothing from Health Connect and makes no network calls. It doesn't request internet permission.
+Readings stay on the phone: in the app's database, and in Health Connect for the owner. The app reads nothing from Health Connect and makes no network calls. It doesn't request internet permission. Weigh-ins are left out of Google cloud backup; moving to a new phone by direct transfer may bring them along.
 
 ## Credits
 

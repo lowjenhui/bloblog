@@ -52,9 +52,9 @@ class CaptureTest {
 
     @Test fun captureLogLine() {
         val names = mapOf(1L to "Alex", 2L to "Sam Lee")
-        assertEquals("saved 80.80 kg · mode DUO · refs Alex 66.17, Sam Lee 82.10 → Sam Lee",
-            captureLog(8080, PeopleMode.DUO, mapOf(2L to 8210, 1L to 6617), names, 2L))
-        assertEquals("saved 80.80 kg · mode SOLO · refs Alex 66.17 → unassigned",
-            captureLog(8080, PeopleMode.SOLO, mapOf(1L to 6617), names, null))
+        assertEquals("saved 81.00 kg · mode DUO · refs Alex 65.70, Sam Lee 81.50 → Sam Lee",
+            captureLog(8100, PeopleMode.DUO, mapOf(2L to 8150, 1L to 6570), names, 2L))
+        assertEquals("saved 81.00 kg · mode SOLO · refs Alex 65.70 → unassigned",
+            captureLog(8100, PeopleMode.SOLO, mapOf(1L to 6570), names, null))
     }
 }

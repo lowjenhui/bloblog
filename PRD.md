@@ -19,7 +19,7 @@ Fitbit or Google Health cloud sync, an iPhone app, delivering the partner's data
 | ID | Story | Acceptance criteria |
 |---|---|---|
 | US-1 | As the owner, I set up both people once. | Setup saves two people with name and starting weight. Exactly one is "This is me". Weights outside 20–250 kg are rejected with the spec message. |
-| US-2 | As the owner, I pair my scale. | Stepping on the scale during "Find your scale" shows `Found it — <weight> kg` within 15 s. The scale ID is saved. Other `AA BB` scales are ignored afterwards. |
+| US-2 | As the owner, I pair my scale. **Not built.** | Stepping on the scale during "Find your scale" shows `Found it — <weight> kg` within 15 s. The scale ID is saved. Other `AA BB` scales are ignored afterwards. |
 | US-3 | As the owner, my weigh-in is saved without opening the app. | With the app closed and the screen off, a weigh-in appears in Readings and Health Connect within 2 minutes. The parser test decodes every final packet in `docs/scale-capture-2026-11-22.txt` as 67.65 kg. |
 | US-4 | One weigh-in makes one reading. | Locked packets repeated for 30 s produce exactly one reading (unit test on the dedupe rule). |
 | US-5 | Readings are attributed to the right person. | `AssignTest` and `DbTest` (`refsUseSevenDayAverage`, `luggageHeldBack`) cover SPEC rule 3: closest within 2 kg of the 7-day reference with a 2 kg margin assigns; ties, guests, bags and far-off readings stay unassigned. |
@@ -58,7 +58,8 @@ Fitbit or Google Health cloud sync, an iPhone app, delivering the partner's data
 | D-13 | Three themes: Colourful (default), Calm, Dark | Owner's decision, 2026-11-26. Chosen in Settings and applied by the app itself, ignoring the phone's dark mode. Reverses the earlier "light only". |
 | D-14 | Modes: Just me (default) / Two people | Owner's decision, 2026-11-26. The app is public, so most people use it alone. Switching back to Just me hides the second person but keeps their data. Setup doesn't ask; the "Whose?" sheet offers "Someone else uses this scale? Add them". |
 | D-16 | Appearance can match the phone (Dark in dark mode, Colourful or Calm otherwise) | Owner, 2026-11-29: picked option A, "another option for light (colourful/calm) or dark mode based on system preference". Narrows D-13's "ignoring the phone's dark mode" to the fixed choices. |
-| D-17 | Switching to Just me asks first, and each weigh-in logs the mode and reference weights | Owner, 2026-11-29: a second-person weigh-in (80.80 kg) was held back because the app was in Just me, and nobody remembered switching. One tap switched silently. Picked option A (a confirm dialog) and the log line so the next case can be proven. |
+| D-17 | Switching to Just me asks first, and each weigh-in logs the mode and reference weights | Owner, 2026-11-29: a second-person weigh-in was held back because the app was in Just me, and nobody remembered switching. One tap switched silently. Picked option A (a confirm dialog) and the log line so the next case can be proven. |
+| D-18 | Weigh-ins are left out of Google cloud backup; direct phone-to-phone transfer stays allowed | Audit recommendation, accepted by the owner ("Fix all"), 2026-12-27. Weight is health data, and the app promises nothing goes to the cloud. |
 | D-15 | History shows 5 rows, then "Show N more" | Owner, 2026-11-29: "Otherwise there is just a long list of weigh-ins." One tap shows the rest of the month; it resets to 5 on any switch. |
 
 ## Backlog
@@ -69,4 +70,4 @@ Fitbit or Google Health cloud sync, an iPhone app, delivering the partner's data
 4. Later fitness apps reading the Blob-log database or Health Connect.
 5. Tag weigh-ins with eating and behaviour notes and look for trends.
 6. Goal weights.
-7. Restore weigh-ins from a CSV.
+7. Restore weigh-ins from a CSV. With cloud backup off (D-18), this would be the only way back after a reinstall.

@@ -25,7 +25,9 @@ object Notifications {
         )
         val open = PendingIntent.getActivity(
             context, r.id.toInt(),
-            Intent(context, MainActivity::class.java).putExtra(EXTRA_READING_ID, r.id),
+            // Reuse the open Home (closing anything above it) instead of stacking another one.
+            Intent(context, MainActivity::class.java).putExtra(EXTRA_READING_ID, r.id)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(r.takenAt))

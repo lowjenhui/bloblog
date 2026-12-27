@@ -1,0 +1,33 @@
+package app.bloblog
+
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class PrivacyTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test fun cloudBackupIsOff() = assertEquals(0, context.applicationInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP)
+
+    @Test fun privacyTextAvoidsStatusBar() {
+        val a = Robolectric.buildActivity(PrivacyActivity::class.java).setup().get()
+        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        assertTrue(root is ScrollView && root.fitsSystemWindows)
+        val text = (root as ScrollView).getChildAt(0) as TextView
+        val pad = (16 * a.resources.displayMetrics.density).toInt()
+        assertEquals(listOf(pad, pad, pad, pad), listOf(text.paddingLeft, text.paddingTop, text.paddingRight, text.paddingBottom))
+    }
+}

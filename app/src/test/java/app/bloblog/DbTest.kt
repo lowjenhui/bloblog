@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -164,5 +165,37 @@ class DbTest {
         db.addPerson("Me", 6000, isMe = true)
         db.addPerson("Guest", 7800, isMe = false)
         assertEquals(listOf(0, 1), db.people().map { it.order })
+    }
+
+    @Test fun deletedWeighInStaysDeleted() {
+        val db = Db(context)
+        db.delete(db.saveIfNew(packet, 0, raw)!!)
+        assertNull(db.saveIfNew(packet, 2_000, raw))
+        assertTrue(db.saveIfNew(packet, 121_000, raw) != null)
+    }
+
+    @Test fun hcIdsAreUniqueAcrossInstalls() {
+        fun install(): Reading = Db(context).use { db -> db.reading(db.saveIfNew(packet, 0, raw)!!)!! }
+        val first = install()
+        context.deleteDatabase("bloblog.db")
+        val second = install()
+        assertEquals(first.id, second.id)
+        assertNotEquals(first.hcId, second.hcId)
+    }
+
+    @Test fun upgradesV2KeepsLegacyHcId() {
+        SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath("bloblog.db"), null).apply {
+            execSQL("CREATE TABLE reading (id INTEGER PRIMARY KEY, taken_at INTEGER NOT NULL, weight_centi INTEGER NOT NULL, " +
+                "scale_id TEXT NOT NULL, raw_hex TEXT NOT NULL, person_id INTEGER, hc_written INTEGER NOT NULL DEFAULT 0)")
+            execSQL("CREATE TABLE person (id INTEGER PRIMARY KEY, name TEXT NOT NULL, start_weight_centi INTEGER NOT NULL, is_me INTEGER NOT NULL)")
+            execSQL("INSERT INTO reading VALUES (7, 1000, 6765, 'id', '00', NULL, 1)")
+            version = 2
+            close()
+        }
+        val db = Db(context)
+        assertEquals("reading-7", db.reading(7)!!.hcId)
+        assertTrue(db.reading(7)!!.written)
+        // Just upgraded, so no last capture yet: the newest reading stands in for it.
+        assertNull(db.saveIfNew(packet, 2_000, raw))
     }
 }

@@ -29,27 +29,29 @@ No impedance is broadcast, so this scale gives weight only (see Known gaps 1).
 
 ## Rules
 
-1. **Capture.** A background BLE scan filtered on manufacturer ID `0xFFFF` and data prefix `AA BB` + the paired scale ID wakes the app. It keeps running after reboot and with the app closed.
-2. **One weigh-in = one reading.** Only locked packets (status bit `0x20`) with weight > 0 count. A locked packet whose weight is within 0.1 kg of the last saved reading, and arrives within 120 s of it, is the same weigh-in and is ignored.
+1. **Capture.** A background BLE scan filtered on manufacturer ID `0xFFFF` and data prefix `AA BB` wakes the app. It keeps running after reboot and with the app closed. If the scan can't start at boot or after an update (Bluetooth off, or the start fails), a system job retries, first after 30 s and then backing off; without the Bluetooth permission it doesn't retry. Scale pairing isn't built, so any `AA BB` scale in range is accepted, and a neighbour's weigh-in close to someone's weight would be saved as theirs.
+2. **One weigh-in = one reading.** Only locked packets (status bit `0x20`) with weight > 0 count. A locked packet whose weight is within 0.1 kg of the last saved reading, and arrives within 120 s of it (before or after, so a small clock correction changes nothing), is the same weigh-in and is ignored. The last saved reading is remembered even if it is then deleted, so its late packets don't bring it back.
 3. **Who's who.** A person's *reference weight* is their 7-day average at the moment of the reading. If they have no weigh-ins in the last 7 days, it's their latest assigned reading; if they have none, their starting weight. For reading `r`, let `d1` be its distance to the nearest active person's reference weight and `d2` its distance to the other's.
    - Auto-assign to the nearest person when `d1 ≤ 2 kg` **and** `d2 − d1 ≥ 2 kg`.
    - Otherwise the reading is **unassigned**, and the app posts the notification below.
    - Active people: in Just me only the owner (`d2` is infinite, so only "within 2 kg of the owner's reference weight" applies); in Two people both.
    - Known limit: someone holding a bag that brings them within 2 kg of the other person's average is still auto-assigned to that person. Fix it in the row sheet.
    - After a person is added, unassigned readings are gone through oldest to newest and rule 3 applied with updated reference weights. Only assignments to the new person are kept, nothing is written to Health Connect, and the rest stay unassigned.
-4. **Health Connect.** Only readings assigned to the person marked "This is me" are written, as a `WeightRecord` (time = capture time, `clientRecordId` = reading id). Reassigning a reading away from the owner deletes its record. Reassigning one to the owner writes it. Unassigned and partner readings are never written.
+4. **Health Connect.** Only readings assigned to the person marked "This is me" are written, as a `WeightRecord` (time = capture time, `clientRecordId` = `reading-<random UUID>`, kept with the reading so it can't repeat after a reinstall; weigh-ins saved before database version 3 keep `reading-<row id>`). Reassigning a reading away from the owner deletes its record. Reassigning one to the owner writes it. Unassigned and partner readings are never written.
 5. **Storage.** Every reading is kept in the app database, including the raw advertisement hex, so it can be re-decoded later.
 6. **Deleting.** "Delete weigh-in" (after confirmation) removes the reading from the database, and from Health Connect if it was written there.
 7. **Units.** Everything is stored and shown in kg, with 2 decimal places.
 
 ## Data
 
-No schema change in v0.3.
+Database version 3.
 - `person(id, name, startWeightKg, isMe)`: one or two rows. Exactly one has `isMe = true`. A person's order (and so their colour) comes from the order they were added; the first is the owner.
-- `reading(id, takenAt, weightKg, rawHex, personId nullable, writtenToHealthConnect)`. The app reads `writtenToHealthConnect` as `Reading.written`.
+- `reading(id, takenAt, weightKg, rawHex, personId nullable, writtenToHealthConnect, hcId nullable)`. The app reads `writtenToHealthConnect` as `Reading.written`. `hcId` is the Health Connect `clientRecordId`; null on rows from before version 3, meaning `reading-<id>`.
+- `lastCapture(takenAt, weightKg)`: one row, the last weigh-in saved (rule 2). Deleting a reading leaves it.
 - `settings(scaleId)`
 - `SharedPreferences` `"settings"`: `"theme"` (Colourful, Calm or Dark; default Colourful), `"match_phone"` (default off), `"light_theme"` (Colourful or Calm, used while Match phone is on; default Colourful) and `"people_mode"` (Just me or Two people).
 - Month chips, counts, 7-day averages and Compare values are computed from `reading` and `person`.
+- Privacy: weigh-ins are left out of Google cloud backup. Moving to a new phone by direct transfer may bring them along.
 
 ## Screens and messages (exact text)
 
@@ -70,14 +72,14 @@ Top to bottom, scrolling as one page:
 2. **Person chips:** `Alex` · `Sam Lee` · `Compare`, then ⚙ (opens Settings). The selected chip uses the gradient. Chips follow the order people were added; the owner is first.
 3. **Headline**, pinned to the top while scrolling, with a shadow only while pinned:
    - Weight: the person's latest weigh-in, e.g. `65.70 kg`
-   - Label line 1: the person's name
+   - Label line 1: the person's name, on one line (a long one ends with `…`)
    - Label line 2: `today · 7-day avg 65.58` if the latest weigh-in is from today, otherwise `Wed 25 Nov · 7-day avg 65.58`
    - No weigh-ins yet: weight `–`, line 2 `No weigh-ins yet`
    - While pressing and sliding the graph, it shows the point under the finger: weight in `owner-text`, line 2 `Thu 19 Nov · 07:38`. On release it reverts.
 4. **Range pills:** `Day` `Week` `Month` `3M` `Year`. Default `Month`. The choice is remembered per app session (not saved).
 5. **Graph** (Graph rules below), then the legend: `● weigh-ins  ━ 7-day average · press and slide: the number above follows your finger`. On Day: `● weigh-ins · press and slide: the number above follows your finger`.
 6. **History:** the title `History`, with the count on the right, e.g. `19 weigh-ins in Nov` (`1 weigh-in in Nov` for one).
-7. **Month chips:** months that have weigh-ins for this person, or unassigned ones. Newest on the right and scrolled into view on open. Chips show the month only (`Aug`). Before each year's group of chips is a year label (`2026`), and a hairline divider separates one year from the next. Default: the newest month.
+7. **Month chips:** months that have weigh-ins for this person, or unassigned ones. Newest on the right and scrolled into view on open. Chips show the month only (`Aug`). Before each year's group of chips is a year label (`2026`), and a hairline divider separates one year from the next. Default: the newest month, and History moves on when a newer one starts unless an older month was picked.
 8. **Rows** for the selected month, newest first:
    - Assigned row: `Wed 25 Nov · 07:15`, with `65.70 kg` on the right. The owner's rows not yet in Health Connect add `· not sent yet` in `warn-text`.
    - Unassigned row (shown on every tab, in its month): a full-bleed `notice` background with square corners, the question sticker, `Mon 23 Nov · 09:12`, and `81.20 kg · Whose?`.
@@ -164,15 +166,15 @@ A single non-cancelable dialog for the phone owner, with the wave sticker, follo
 - **Two people:** everything above applies as written.
 - **Switching:** Just me → Two people with no second person opens the Add person dialog; `Cancel` leaves the mode on Just me. With a hidden second person, they reappear with all their data and the backfill runs for them. Two people → Just me with a second person first asks, in a dialog with the question sticker above the title `Switch to Just me?`: `<name>'s weigh-ins will be held back, and you'll be asked "Whose?" for each one. Their weigh-ins so far are kept.` with `Cancel` / `Switch` (`Cancel` or back changes nothing). Switching keeps the second person and their data but hides them: no tab, no Compare, not considered by assignment. New weigh-ins near their weight are held as "Whose?". If Compare or their tab was open, Home switches to the owner's tab.
 
-- **Capture log:** each saved weigh-in logs one line (`adb logcat -s Bloblog`) with its weight, the mode, each considered person's reference weight and the result, e.g. `saved 80.80 kg · mode DUO · refs Alex 66.17, Sam Lee 82.10 → Sam Lee`.
+- **Capture log:** each saved weigh-in logs one line (`adb logcat -s Bloblog`) with its weight, the mode, each considered person's reference weight and the result, e.g. `saved 81.00 kg · mode DUO · refs Alex 65.70, Sam Lee 81.50 → Sam Lee`.
 
 ### Graph rules
 
 - **Ranges** are rolling windows ending now: Day = today since midnight; Week = 7 days; Month = 30 days; 3M = 90 days; Year = 365 days.
 - **Dots:** every assigned weigh-in of the person in the range.
 - **7-day average line** (all ranges except Day): at each weigh-in time `t`, the mean of that person's weigh-ins in `(t − 7 days, t]`. The averages use weigh-ins from the 7 days before the range start, but only points inside the range are drawn. The line breaks where two consecutive weigh-ins are more than 7 days apart. On Year, dots are drawn smaller (r 2).
-- **Y axis:** `lo` = the half-kilo at or below (min − 0.3); `step` = the smallest half-kilo ≥ ((max + 0.3) − lo) / 2, at least 0.5; gridlines at lo, lo + step and lo + 2·step, labelled with one decimal, with ` kg` on the top label only. Compare uses the same rule on the changes (all values and 0), with `+`/`−` signs.
-- **X axis:** Day, Week, Month and 3M get three labels (start, middle, end). Day: `00:00`, `12:00`, `now`. Week, Month, 3M: dates like `27 Oct`. Year gets five month labels, one per quarter plus the end.
+- **Y axis:** `lo` = the half-kilo at or below (min − 0.3); `step` = the smallest half-kilo ≥ ((max + 0.3) − lo) / 2, at least 0.5, where min and max cover the dots and the drawn average line; gridlines at lo, lo + step and lo + 2·step, labelled with one decimal, with ` kg` on the top label only. Compare uses the same rule on the changes (all values and 0), with `+`/`−` signs.
+- **X axis:** Day, Week, Month and 3M get three labels (start, middle, end). Day: `00:00`, `12:00`, `now`, with `12:00` at local noon's true position and left out before noon or while it would crowd `now` (past 80% of the width). Week, Month, 3M: dates like `27 Oct`. Year gets five month labels, one per quarter plus the end.
 - **Press and slide:** the readout snaps to the nearest weigh-in by time (person view) or the nearest day (Compare), with a dashed vertical guide and a ring on the line. The page doesn't scroll while sliding.
 - **Empty range:** no line, the axis, and the search sticker above the text `No weigh-ins in this range`, centred. On Day, the run sticker above `No weigh-ins yet today` instead.
 - **Accessibility:** content description, e.g. `Weight trend, month. 19 weigh-ins from 65.0 to 66.8 kg. 7-day average now 65.58 kg.` Tappable elements are at least 48 dp.
@@ -207,7 +209,7 @@ A single non-cancelable dialog for the phone owner, with the wave sticker, follo
 3. **Unknown bytes** 9–14, 16 and 19–23. Byte 16 might be the unit (`0x10` = kg?). It hasn't been tested with the scale set to lb.
 4. **Close weights:** resolved for this household. The two people are more than 10 kg apart, so the 2 kg rule separates them easily. In Just me, weigh-ins far from the owner's weight are held as "Whose?".
 5. **Partner's data** stays on the owner's phone, now viewable in Blob-log as a second person. Getting it to the partner's Apple Health is deferred (PRD D-11).
-6. **Two scales or a neighbour's scale:** the filter on the scale ID ignores other scales. Re-pairing is only possible from Settings.
+6. **Two scales or a neighbour's scale:** scale pairing isn't built, so any `AA BB` scale in range is accepted, and a neighbour's weigh-in close to someone's weight would be saved as theirs.
 7. **Bluetooth toggled off and on:** the background scan may stop until Blob-log is reopened or the phone restarts. This is untested.
 8. **Android 12+ only** (minSdk 31). Is the owner's phone on Android 12 or later?
 9. **Cold-start flash (Dark):** on Android 13+ the system remembers the chosen theme for the starting window. On Android 12 (API 31–32) a Dark or Match phone user sees a white starting window for a moment on a cold start.

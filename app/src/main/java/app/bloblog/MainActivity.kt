@@ -28,7 +28,7 @@ import java.util.Locale
 
 /** Home: person view (spec §5.1). */
 class MainActivity : ComponentActivity() {
-    private val zone = ZoneId.systemDefault()
+    private val zone get() = ZoneId.systemDefault() // can change while the app is running
     private val dayFmt = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
     internal var createdTheme = AppTheme.COLOURFUL
     private var setupShowing = false
@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
     private var hcConnected = false
     internal var tab = 0L // person id; -1 is Compare (Task 8)
     internal var range = Range.MONTH
-    private var month: YearMonth? = null
+    private var month: YearMonth? = null // the user's pick; null is the newest, so History moves on with a new month
     private var shownPts = emptyList<Pt>()
     private var person: Person? = null
     internal val rows = RowActions(this) { render() }
@@ -181,7 +181,6 @@ class MainActivity : ComponentActivity() {
         val items = mutableListOf<HomeItem>(HomeItem.Graph(pts, range, p, db.startWeight(p.id), now))
         if (months.isEmpty()) items.add(HomeItem.Empty) else {
             val m = month?.takeIf { it in months } ?: months.last()
-            month = m
             val rows = db.historyMonth(p.id, m, zone)
             items.add(HomeItem.HistoryHeader(rows.count { it.personId != null }, m))
             items.add(HomeItem.Months(months, m))
@@ -194,7 +193,7 @@ class MainActivity : ComponentActivity() {
         }
         keepScroll(list, HomeAdapter(items,
             onRange = { range = it; render() },
-            onMonth = { month = it; showAllRows = false; render() },
+            onMonth = { month = it.takeIf { m -> m != months.last() }; showAllRows = false; render() },
             onRow = rows::openRowSheet,
             onScrub = { showHeadline(db, p, it) },
             onMore = { showAllRows = true; render() }))
