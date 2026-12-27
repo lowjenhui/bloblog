@@ -99,24 +99,14 @@ class RowActions(
     /** [onKept] runs if the row stays (cancelled, or Health Connect failed). */
     fun confirmDelete(readingId: Long, onKept: () -> Unit = {}) {
         val r = Db.get(a).reading(readingId) ?: return onKept()
-        val title = LinearLayout(a).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(a.dp(24), a.dp(24), a.dp(24), 0)
-            addView(ImageView(a).apply {
-                setImageResource(R.drawable.blob_peek); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LinearLayout.LayoutParams(a.dp(56), a.dp(56)))
-            addView(TextView(a, null, 0, com.google.android.material.R.style.MaterialAlertDialog_Material3_Title_Text).apply { text = "Delete this weigh-in?" })
-        }
         val dialog = MaterialAlertDialogBuilder(a)
-            .setCustomTitle(title)
+            .setCustomTitle(a.stickerTitle(R.drawable.blob_peek, "Delete this weigh-in?"))
             .setMessage("${kg(r.weightCentiKg)} on ${whenText(r.takenAt).replace(" · ", " at ")}. If it was sent to Health Connect, it's removed there too. This can't be undone.")
             .setNegativeButton("Cancel") { _, _ -> onKept() }
             .setPositiveButton("Delete") { _, _ -> a.lifecycleScope.launch { if (!deleteReading(readingId)) onKept() } }
             .setOnCancelListener { onKept() }
             .show()
-        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).apply {
-            fill(R.attr.bl_danger, 20); setTextColor(a.token(R.attr.bl_onDanger))
-        }
+        dialog.fillConfirm(R.attr.bl_danger, R.attr.bl_onDanger)
     }
 
     suspend fun moveReading(readingId: Long, toPersonId: Long): Boolean = change(readingId) { db, r ->

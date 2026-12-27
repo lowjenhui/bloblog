@@ -15,7 +15,7 @@ Step on the scale and the weight lands in Health Connect. You don't even have to
 - Just me (default) or Two people, with a Compare view of both people's change
 - Three themes: Colourful, Calm and Dark
 - Only the owner's readings are written to Health Connect. Anything that isn't close, such as a guest or a bag, is held back and the app asks "Whose weigh-in?"
-- Download all weigh-ins as a CSV file from Settings → Data
+- Download all weigh-ins as a CSV file from Settings → Data, and restore them from it
 
 Body fat isn't supported: this scale doesn't broadcast impedance (see `SPEC.md`, known gap 1).
 
@@ -71,7 +71,11 @@ This writes a small (~3 MB) shrunk APK to `app/build/outputs/apk/release/app-rel
 
 On first launch the app asks for your name and current weight, then for Bluetooth, notification and Health Connect permissions. Step on the scale and the weigh-in appears.
 
-**Keep your data safe:** updates must be signed with the same key as the installed app. If you rebuild on another computer, Android will refuse the update and you'd have to uninstall, which deletes your weigh-ins. Download a CSV from Settings → Data first.
+**Keep your data safe:** updates must be signed with the same key as the installed app. If you rebuild on another computer, Android will refuse the update and you'd have to uninstall, which deletes your weigh-ins. Cloud backup is off, so keep a copy yourself:
+
+1. **Download:** Settings → Data → `Download weigh-ins (CSV)`, and save it somewhere outside the app, such as Google Drive.
+2. **Reinstall**, and enter your name (spelled as before) and weight when asked.
+3. **Restore:** Settings → Data → `Restore weigh-ins (CSV)` and pick the file. Weigh-ins already there are skipped. Don't edit and re-save the file in a spreadsheet first: it may change the formats and be rejected.
 
 ## Is my scale supported?
 

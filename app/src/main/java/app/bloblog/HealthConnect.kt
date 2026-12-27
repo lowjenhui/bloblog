@@ -56,6 +56,11 @@ object HealthConnect {
 
     /** Deletes the reading's record and marks it unwritten. Returns false if it failed. */
     suspend fun remove(context: Context, readingId: Long): Boolean {
+        // Restored from a file without its ID: the record can't be found, so it stays in Health Connect.
+        if (Db.get(context).reading(readingId)?.hcId?.isBlank() == true) {
+            Db.get(context).replaceUnknownHcId(readingId)
+            return true
+        }
         val client = client(context)
         if (client == null) {
             // Only "not installed" means nothing is left to remove. "Needs an update" still holds the record,

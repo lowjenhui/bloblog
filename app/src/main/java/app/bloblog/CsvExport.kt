@@ -26,9 +26,14 @@ fun weighInsCsv(db: Db, zone: ZoneId): String {
     val date = DateTimeFormatter.ofPattern("yyyy-MM-dd").withZone(zone)
     val time = DateTimeFormatter.ofPattern("HH:mm").withZone(zone)
     fun q(s: String) = if (s.any { it in ",\"\r\n" }) "\"" + s.replace("\"", "\"\"") + "\"" else s
-    return "date,time,weight_kg,person,in_health_connect\n" + db.latest(Int.MAX_VALUE).reversed().joinToString("") {
+    val readings = db.latest(Int.MAX_VALUE).reversed()
+    val captured = db.captured() // read second, so it covers every reading above
+    // The last four let a restore bring everything back; health_connect_id is blank if unknown.
+    return "date,time,weight_kg,person,in_health_connect,taken_at,scale_id,raw_hex,health_connect_id\n" + readings.joinToString("") {
+        val (scaleId, rawHex) = captured[it.id] ?: ("" to "")
         val at = Instant.ofEpochMilli(it.takenAt)
         listOf(date.format(at), time.format(at), "%.2f".format(Locale.ROOT, it.weightCentiKg / 100.0),
-            q(names[it.personId].orEmpty()), if (it.written) "yes" else "no").joinToString(",") + "\n"
+            q(names[it.personId].orEmpty()), if (it.written) "yes" else "no",
+            it.takenAt, q(scaleId), q(rawHex), q(it.hcId)).joinToString(",") + "\n"
     }
 }

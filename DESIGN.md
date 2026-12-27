@@ -120,7 +120,7 @@ Cut from the blob sticker sheet. They only appear when something is empty, needs
 | search | an empty graph range |
 | run | Day with no weigh-in yet today |
 | cheer | a person's first weigh-in message |
-| notebook | the Settings Data row, and the "Saved <file>" message |
+| notebook | the Settings download row, the Restore dialog, and the "Saved <file>" and "Restored" messages |
 | love | unused |
 
 Sizes: 24 in rows, 28 in the notice strip, 32 beside headings, 36 in messages, 40 in the Data row, 48 in empty states, 56 in dialogs, 96 on Find your scale. Every sticker has a 10 px transparent margin.

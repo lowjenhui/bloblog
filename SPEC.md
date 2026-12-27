@@ -8,7 +8,7 @@ A sideloaded Android app (Kotlin) on the owner's phone. It catches weigh-ins fro
 
 ## Build status (v0.3.1)
 
-Done since v0.3.1: scale pairing and the Find your scale screen, a 15-minute check that keeps listening, and the Scale section in Settings with the last weigh-in caught. Still to do on the phone: that listening comes back after Bluetooth is toggled. Done in v0.3.1: blob moments (empty-range and Day stickers, a peek on the delete dialog, a cheer on a first weigh-in), a CSV download of all weigh-ins in Settings → Data, and year dividers in the History month chips. Done in v0.3: the redesigned Home (person view with trend graph and History, Compare, Settings with People and Appearance, row sheet, delete confirmation, snackbars, live updates), three themes, Just me / Two people modes, and rules 2–7 with the new rule 3. The owner is set up first; the second person is added in Settings, and their readings stay in Blob-log only. Not done: delivering the second person's data anywhere else (PRD D-11). Still to do: the on-phone checks in the design spec §10 (scrolling with the pinned headline, press-and-slide, swipe-to-delete, a live snackbar, adding Sam Lee with backfill, that Health Connect never receives the second person's data).
+Done since v0.3.1: restoring weigh-ins from a downloaded CSV file (the download gained four columns for it), scale pairing and the Find your scale screen, a 15-minute check that keeps listening, and the Scale section in Settings with the last weigh-in caught. Still to do on the phone: that listening comes back after Bluetooth is toggled. Done in v0.3.1: blob moments (empty-range and Day stickers, a peek on the delete dialog, a cheer on a first weigh-in), a CSV download of all weigh-ins in Settings → Data, and year dividers in the History month chips. Done in v0.3: the redesigned Home (person view with trend graph and History, Compare, Settings with People and Appearance, row sheet, delete confirmation, snackbars, live updates), three themes, Just me / Two people modes, and rules 2–7 with the new rule 3. The owner is set up first; the second person is added in Settings, and their readings stay in Blob-log only. Not done: delivering the second person's data anywhere else (PRD D-11). Still to do: the on-phone checks in the design spec §10 (scrolling with the pinned headline, press-and-slide, swipe-to-delete, a live snackbar, adding Sam Lee with backfill, that Health Connect never receives the second person's data).
 
 ## Scale protocol (observed 2026-11-22)
 
@@ -39,7 +39,7 @@ No impedance is broadcast, so this scale gives weight only (see Known gaps 1).
    - Active people: in Just me only the owner (`d2` is infinite, so only "within 2 kg of the owner's reference weight" applies); in Two people both.
    - Known limit: someone holding a bag that brings them within 2 kg of the other person's average is still auto-assigned to that person. Fix it in the row sheet.
    - After a person is added, unassigned readings are gone through oldest to newest and rule 3 applied with updated reference weights. Only assignments to the new person are kept, nothing is written to Health Connect, and the rest stay unassigned.
-4. **Health Connect.** Only readings assigned to the person marked "This is me" are written, as a `WeightRecord` (time = capture time, `clientRecordId` = `reading-<random UUID>`, kept with the reading so it can't repeat after a reinstall; weigh-ins saved before database version 3 keep `reading-<row id>`). Reassigning a reading away from the owner deletes its record. Reassigning one to the owner writes it. Unassigned and partner readings are never written.
+4. **Health Connect.** Only readings assigned to the person marked "This is me" are written, as a `WeightRecord` (time = capture time, `clientRecordId` = `reading-<random UUID>`, kept with the reading so it can't repeat after a reinstall; weigh-ins saved before database version 3 keep `reading-<row id>`). Reassigning a reading away from the owner deletes its record. Reassigning one to the owner writes it. Unassigned and partner readings are never written. A restored weigh-in that came with its ID counts as not sent; if it's the owner's it is sent again under the same ID, which replaces the old record instead of adding one. A restored weigh-in marked as sent but without an ID is never sent again, and its record can't be found: deleting or moving it leaves the Health Connect copy, and it gets a new ID.
 5. **Storage.** Every reading is kept in the app database, including the raw advertisement hex, so it can be re-decoded later.
 6. **Deleting.** "Delete weigh-in" (after confirmation) removes the reading from the database, and from Health Connect if it was written there.
 7. **Units.** Everything is stored and shown in kg, with 2 decimal places.
@@ -48,8 +48,8 @@ No impedance is broadcast, so this scale gives weight only (see Known gaps 1).
 
 Database version 3.
 - `person(id, name, startWeightKg, isMe)`: one or two rows. Exactly one has `isMe = true`. A person's order (and so their colour) comes from the order they were added; the first is the owner.
-- `reading(id, takenAt, weightKg, rawHex, personId nullable, writtenToHealthConnect, hcId nullable)`. The app reads `writtenToHealthConnect` as `Reading.written`. `hcId` is the Health Connect `clientRecordId`; null on rows from before version 3, meaning `reading-<id>`.
-- `lastCapture(takenAt, weightKg)`: one row, the last weigh-in saved (rule 2). Deleting a reading leaves it.
+- `reading(id, takenAt, weightKg, rawHex, personId nullable, writtenToHealthConnect, hcId nullable)`. The app reads `writtenToHealthConnect` as `Reading.written`. `hcId` is the Health Connect `clientRecordId`; null on rows from before version 3, meaning `reading-<id>`; empty on a restored row that was sent under an unknown ID.
+- `lastCapture(takenAt, weightKg)`: one row, the last weigh-in saved (rule 2). Deleting a reading leaves it, and a restore doesn't touch it.
 - `SharedPreferences` `"settings"`: `"theme"` (Colourful, Calm or Dark; default Colourful), `"match_phone"` (default off), `"light_theme"` (Colourful or Calm, used while Match phone is on; default Colourful), `"people_mode"` (Just me or Two people), `"scale_id"` (the paired scale, 12 hex digits), `"scale_autopair_done"` and `"find_scale_shown"`.
 - Month chips, counts, 7-day averages and Compare values are computed from `reading` and `person`.
 - Privacy: weigh-ins are left out of Google cloud backup. Moving to a new phone by direct transfer may bring them along.
@@ -137,10 +137,31 @@ The title is `Settings`. Four sections, **People**, **Appearance**, **Scale** th
 - The section is brought up to date each time Settings comes to the front.
 
 **Data**
-- One row: the notebook sticker, `Download weigh-ins (CSV)`, and the caption `Everyone's weigh-ins, one row each.`
+- Two rows, with a divider between them.
+- First row: the notebook sticker, `Download weigh-ins (CSV)`, and the caption `Everyone's weigh-ins, one row each.`
 - Tapping it opens the system Save-to picker with the file name `blob-log-<yyyy-MM-dd>.csv` (today's date, e.g. `blob-log-2026-11-26.csv`).
-- The file has the header `date,time,weight_kg,person,in_health_connect`, then one row per weigh-in, oldest first, for everyone including hidden and unassigned ones. `date` is `yyyy-MM-dd` and `time` is `HH:mm`, both local. `weight_kg` has 2 decimals. `person` is the name, empty if unassigned. `in_health_connect` is `yes` or `no`. Names with a comma, quote or newline are quoted.
+- The file has the header `date,time,weight_kg,person,in_health_connect,taken_at,scale_id,raw_hex,health_connect_id`, then one row per weigh-in, oldest first, for everyone including hidden and unassigned ones. `date` is `yyyy-MM-dd` and `time` is `HH:mm`, both local. `weight_kg` has 2 decimals. `person` is the name, empty if unassigned. `in_health_connect` is `yes` or `no`. `taken_at` is the capture time in milliseconds, `scale_id` the scale, `raw_hex` the raw advertisement, and `health_connect_id` the record's ID (empty if unknown). Values with a comma, quote or newline are quoted.
 - After saving: the notebook sticker plus `Saved blob-log-2026-11-26.csv`. If it fails: `Couldn't save the file. Try again.`
+- Second row: `Restore weigh-ins (CSV)`, and the caption `Adds weigh-ins from a downloaded file.` Its text lines up with the first row's; it has no sticker.
+
+**Restore**
+- Tapping the row opens the system file picker (any file type). The file is at most 20 MB, UTF-8. Older five-column files can be restored too.
+- Then a dialog with the notebook sticker above the title `Restore 188 weigh-ins?` (`Restore 1 weigh-in?`). The body has one line each, leaving out what doesn't apply: `Alex 150 · Sam Lee 38 · no name 3`; `Sam Lee will be added as the second person.`; `24 more are already here and will be skipped.` (`1 more is already here and will be skipped.`). Buttons `Cancel` / `Restore`.
+- Then the message `Restored 188 weigh-ins` (`Restored 1 weigh-in`).
+- Nothing new: no dialog, only `Nothing to restore. Those weigh-ins are already here.`
+- Not a readable Blob-log file: `That isn't a Blob-log CSV. Nothing was restored.` One bad row rejects the whole file.
+- Saving fails: `Couldn't restore the file. Nothing was changed.`
+
+**Restore rules**
+- It only adds, all or nothing. It never changes, reassigns or deletes a weigh-in, and posts no notifications.
+- **Columns** are found by header name; `date`, `time`, `weight_kg`, `person` and `in_health_connect` are required. Dates are `yyyy-MM-dd`, times `HH:mm`, weights above 0 and at most 655.35 with up to 2 decimals. Without `taken_at`, the local date and time are used. Other formats are rejected, not guessed.
+- **Already here** = a weigh-in with the same weight in the same minute.
+- **People**, comparing names without case:
+  1. A name that matches a person is that person.
+  2. If the owner's name isn't in the file, the name with weigh-ins marked `yes` for Health Connect is the owner (the one with the most, if several).
+  3. If there is no second person, the remaining name with the most weigh-ins (and at least one new one) is added as one, with their earliest weight in the file as starting weight, and the app switches to Two people.
+  4. Anyone else, or an empty name, is unassigned (`Whose?`).
+- **Health Connect:** see rule 4. A weigh-in with no ID that is marked `no` gets a new one, and is sent if it's the owner's.
 
 ### Row sheet (tap a row, or tap the notice strip)
 
@@ -161,6 +182,7 @@ A dialog with the peek sticker above the title `Delete this weigh-in?`, with the
 - `Matched N earlier weigh-ins to Sam Lee`
 - `Couldn't update Health Connect. Try again.`
 - `Saved blob-log-2026-11-26.csv` (notebook sticker) and `Couldn't save the file. Try again.`, from the CSV download.
+- `Restored 188 weigh-ins` (notebook sticker), `Nothing to restore. Those weigh-ins are already here.`, `That isn't a Blob-log CSV. Nothing was restored.` and `Couldn't restore the file. Nothing was changed.`, from Restore.
 
 ### Setup (first launch)
 
@@ -223,3 +245,4 @@ A single non-cancelable dialog for the phone owner, with the wave sticker, follo
 7. **Bluetooth toggled off and on:** the background scan may stop until the next 15-minute check (later under Doze), so a weigh-in in that gap is missed. Untested on the phone.
 8. **Android 12+ only** (minSdk 31). Is the owner's phone on Android 12 or later?
 9. **Cold-start flash (Dark):** on Android 13+ the system remembers the chosen theme for the starting window. On Android 12 (API 31–32) a Dark or Match phone user sees a white starting window for a moment on a cold start.
+10. **Restore:** names, weights and times come back; settings (theme, mode, paired scale) don't. A file without `taken_at` is read in the phone's current time zone, so restoring it in another zone can double weigh-ins that are already here. A file saved again by a spreadsheet is rejected if it changed the date, time or `taken_at` format. That a resent ID replaces the old Health Connect record is untested on the phone.

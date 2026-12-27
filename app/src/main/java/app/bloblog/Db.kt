@@ -110,6 +110,11 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "blobl
         readings("WHERE person_id = ? OR person_id IS NULL", personId)
             .map { YearMonth.from(java.time.Instant.ofEpochMilli(it.takenAt).atZone(zone)) }.distinct().sorted()
 
+    /** Each reading's scale ID and raw advertisement, for the CSV file. */
+    fun captured(): Map<Long, Pair<String, String>> =
+        readableDatabase.rawQuery("SELECT id, scale_id, raw_hex FROM reading", null)
+            .use { c -> buildMap { while (c.moveToNext()) put(c.getLong(0), c.getString(1) to c.getString(2)) } }
+
     fun scaleIds(): List<String> =
         readableDatabase.rawQuery("SELECT DISTINCT scale_id FROM reading", null)
             .use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
@@ -121,13 +126,12 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "blobl
 
     fun me() = people().firstOrNull { it.isMe }
 
-    fun addPerson(name: String, startWeightCenti: Int, isMe: Boolean) {
-        writableDatabase.insert("person", null, ContentValues().apply {
+    fun addPerson(name: String, startWeightCenti: Int, isMe: Boolean): Long =
+        writableDatabase.insertOrThrow("person", null, ContentValues().apply {
             put("name", name)
             put("start_weight_centi", startWeightCenti)
             put("is_me", if (isMe) 1 else 0)
         })
-    }
 
     /** Each person's reference weight at [atMs]: 7-day average, else latest assigned reading, else starting weight (spec §7.1). */
     fun refs(atMs: Long, mode: PeopleMode): Map<Long, Int> =
@@ -155,6 +159,11 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "blobl
 
     fun markWritten(readingId: Long, written: Boolean) {
         writableDatabase.execSQL("UPDATE reading SET hc_written = ? WHERE id = ?", arrayOf(if (written) 1 else 0, readingId))
+    }
+
+    /** For a restored record whose ID is unknown: it counts as unsent, under a new ID. */
+    fun replaceUnknownHcId(readingId: Long) {
+        writableDatabase.execSQL("UPDATE reading SET hc_id = ?, hc_written = 0 WHERE id = ?", arrayOf("reading-${UUID.randomUUID()}", readingId))
     }
 
     fun delete(readingId: Long) {

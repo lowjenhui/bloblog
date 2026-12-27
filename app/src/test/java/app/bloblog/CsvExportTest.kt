@@ -36,7 +36,7 @@ class FakeProvider : android.content.ContentProvider() {
 class CsvExportTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val utc: ZoneId = ZoneOffset.UTC
-    private val head = "date,time,weight_kg,person,in_health_connect\n"
+    private val head = "date,time,weight_kg,person,in_health_connect,taken_at,scale_id,raw_hex,health_connect_id\n"
 
     @Before fun fresh() { Db.resetForTests(); context.deleteDatabase("bloblog.db") }
 
@@ -65,24 +65,24 @@ class CsvExportTest {
     @Test fun csvHeaderAndOrder() {
         val db = Db(context); db.addPerson("Alex", 6500, true)
         add(1_700_000_100_000L, 6570, 1, true); add(1_700_000_000_000L, 6565, 1)
-        assertEquals(head + "2023-11-14,22:13,65.65,Alex,no\n2023-11-14,22:15,65.70,Alex,yes\n", weighInsCsv(Db(context), utc))
+        assertEquals(head + "2023-11-14,22:13,65.65,Alex,no,1700000000000,s,,reading-2\n2023-11-14,22:15,65.70,Alex,yes,1700000100000,s,,reading-1\n", weighInsCsv(Db(context), utc))
     }
 
     @Test fun csvUnassignedAndHidden() {
         val db = Db(context); db.addPerson("Alex", 6500, true); db.addPerson("Sam", 7000, false)
         add(1_700_000_000_000L, 5500, null); add(1_700_000_100_000L, 7000, 2)
-        assertEquals(head + "2023-11-14,22:13,55.00,,no\n2023-11-14,22:15,70.00,Sam,no\n", weighInsCsv(Db(context), utc))
+        assertEquals(head + "2023-11-14,22:13,55.00,,no,1700000000000,s,,reading-1\n2023-11-14,22:15,70.00,Sam,no,1700000100000,s,,reading-2\n", weighInsCsv(Db(context), utc))
     }
 
     @Test fun csvQuotesNames() {
         val db = Db(context); db.addPerson("Stone, \"J\"", 6500, true)
         add(1_700_000_000_000L, 6565, 1)
-        assertEquals(head + "2023-11-14,22:13,65.65,\"Stone, \"\"J\"\"\",no\n", weighInsCsv(Db(context), utc))
+        assertEquals(head + "2023-11-14,22:13,65.65,\"Stone, \"\"J\"\"\",no,1700000000000,s,,reading-1\n", weighInsCsv(Db(context), utc))
     }
 
     @Test fun csvLocalTime() {
         val db = Db(context); db.addPerson("Alex", 6500, true)
         add(1_700_000_000_000L, 6565, 1)
-        assertEquals(head + "2023-11-15,06:13,65.65,Alex,no\n", weighInsCsv(Db(context), ZoneId.of("Asia/Singapore")))
+        assertEquals(head + "2023-11-15,06:13,65.65,Alex,no,1700000000000,s,,reading-1\n", weighInsCsv(Db(context), ZoneId.of("Asia/Singapore")))
     }
 }

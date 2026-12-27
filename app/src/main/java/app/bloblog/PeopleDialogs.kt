@@ -6,9 +6,24 @@ import android.view.View
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.ComponentActivity
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.util.Locale
+
+/** A dialog's title with a sticker above it. */
+fun ComponentActivity.stickerTitle(sticker: Int, title: String) = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+    setPadding(dp(24), dp(24), dp(24), 0)
+    addView(ImageView(this@stickerTitle).apply {
+        setImageResource(sticker); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }, LinearLayout.LayoutParams(dp(56), dp(56)))
+    addView(TextView(this@stickerTitle, null, 0, com.google.android.material.R.style.MaterialAlertDialog_Material3_Title_Text).apply { text = title })
+}
+
+/** Makes a shown dialog's confirm button the filled pill (DESIGN.md Dialogs). */
+fun androidx.appcompat.app.AlertDialog.fillConfirm(fillAttr: Int = R.attr.bl_select, textAttr: Int = R.attr.bl_onSelect) =
+    getButton(android.app.AlertDialog.BUTTON_POSITIVE).run { fill(fillAttr, 20); setTextColor(context.token(textAttr)) }
 
 /**
  * Add ([p] null) or edit a person. Adding switches to Two people and backfills (spec §5.8, §7.3).

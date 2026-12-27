@@ -35,11 +35,12 @@ Fitbit or Google Health cloud sync, an iPhone app, delivering the partner's data
 | US-15 | First launch asks for my name and weight. | Behaviour unchanged. Checked on the phone (design spec §10). |
 | US-16 | I use the scale alone, or with a second person. | `ModeTest`: `newInstallIsSolo`, `upgradeWithTwoPeopleIsDuo`, `soloAssignIgnoresHiddenPerson`, `soloHidesChipsAndCompare`, `soloFallsBackFromHiddenTab`, `switchToDuoWithoutSecondOpensAdd`, `switchToDuoRestoresAndBackfills`, `someoneElseLinkAddsAndSwitches`. `SettingsTest`: `justMeAsksFirst`, `justMeSwitchConfirmed`. `CaptureTest.captureLogLine`. |
 | US-17 | I choose Colourful, Calm or Dark, or let the phone's dark mode decide. | `ThemeTest`: `defaultIsColourful`, `roundTrip`, `tokensPerTheme`. `SettingsTest`: `themeChoiceSaved`, `themeChangeKeepsTabAndRange`, `matchPhoneShowsLightChips`. `ThemeTest`: `matchPhoneFollowsNight`, `fixedChoiceTurnsMatchOff`. |
-| US-18 | I can download all weigh-ins as a CSV. | `CsvExportTest.*` (header and order, unassigned and hidden, name quoting, local time). `SettingsTest.dataRowExists`. |
+| US-18 | I can download all weigh-ins as a CSV. | The columns are `date`, `time`, `weight_kg`, `person`, `in_health_connect`, `taken_at`, `scale_id`, `raw_hex`, `health_connect_id`. `CsvExportTest.*` (header and order, unassigned and hidden, name quoting, local time). `SettingsTest.dataRowExists`. |
 | US-19 | The blob shows up at empty states and milestones, never for weight changes. | `HomeTest`: `emptyRangeShowsSearchSticker`, `dayWithoutTodayShowsRun`. `RowActionsTest.deleteDialogHasPeek`. `LiveUpdateTest.firstWeighInMessage`. |
 | US-20 | My History shows the latest 5 weigh-ins of a month, and I can show the rest. | `HomeTest`: `historyShowsFiveThenMore`, `showMoreRevealsAll`, `fiveRowsNoButton`, `switchingMonthResetsToFive`. |
 | US-21 | Blob-log keeps listening without me reopening it. | A 15-minute system job starts the scan again and survives restarts. `BootTest`: `keepJobScheduledOnceAndPersisted`, `keepJobStartsScan`. Toggling Bluetooth is still to be checked on the phone. |
 | US-22 | I can see whether Blob-log is listening and when it last caught a weigh-in. | Settings → Scale shows `<status> · <last>`. `PairingTest`: `statusTexts`, `deletedWeighInStillCounts`. `SettingsTest.scaleRowWhenPairedAndNot`. |
+| US-23 | I can get my history back after a reinstall. | Restoring a downloaded file adds its weigh-ins and people, all or nothing, and nothing doubles. `CsvRestoreTest`: `roundTrip`, `restoreTwiceAddsNothing`, `oldFormatThenNewFormatAddsNothing`, `oldFormatYesIsNotResent`, `idRowsAreResentUnderSameId`, `ownerFoundByHealthConnectWhenNameDiffers`, `addsSecondPerson`, `thirdNameIsUnassigned`, `namesMatchIgnoringCase`, `bomCrLfAndQuotes`, `rejectsBadHeader`, `rejectsOneBadRow`, `failureLeavesNothing`, `removeWithUnknownIdSkipsHealthConnect`. `SettingsTest`: `restoreDialogTexts`, `restoreCancelChangesNothing`, `restoreConfirmedAdds`, `notABlobLogFile`, `nothingToRestore`, `restoreFailureSaysNothingChanged`. Still to be checked on the phone. |
 
 ## Decisions
 
@@ -64,6 +65,7 @@ Fitbit or Google Health cloud sync, an iPhone app, delivering the partner's data
 | D-18 | Weigh-ins are left out of Google cloud backup; direct phone-to-phone transfer stays allowed | Audit recommendation, accepted by the owner ("Fix all"), 2026-12-27. Weight is health data, and the app promises nothing goes to the cloud. |
 | D-15 | History shows 5 rows, then "Show N more" | Owner, 2026-11-29: "Otherwise there is just a long list of weigh-ins." One tap shows the rest of the month; it resets to 5 on any switch. |
 | D-19 | Listening is kept up by a 15-minute check, not a permanent notification | Owner approved the design, 2026-12-27. A closed app isn't told about Bluetooth changes. A service would be instant but always on screen. |
+| D-20 | The CSV file keeps each weigh-in's Health Connect ID, and a restore sends it again under that ID | Owner approved the design, 2026-12-27. Right on both the same phone and a new one; never resending would leave a new phone without them. |
 
 ## Backlog
 
@@ -73,4 +75,4 @@ Fitbit or Google Health cloud sync, an iPhone app, delivering the partner's data
 4. Later fitness apps reading the Blob-log database or Health Connect.
 5. Tag weigh-ins with eating and behaviour notes and look for trends.
 6. Goal weights.
-7. Restore weigh-ins from a CSV. With cloud backup off (D-18), this would be the only way back after a reinstall.
+7. ~~Restore weigh-ins from a CSV~~: done (US-23). With cloud backup off (D-18), it is the way back after a reinstall.

@@ -120,6 +120,93 @@ class SettingsTest {
         assertNull(text(root(a), "Find your scale ›"))
     }
 
+    private val head = "date,time,weight_kg,person,in_health_connect\n"
+    private val twoRows = head + "2023-11-14,22:13,65.00,Alex,no\n2023-11-14,22:15,55.00,Sam Lee,no\n"
+
+    private fun csvUri(bytes: ByteArray): android.net.Uri =
+        android.net.Uri.fromFile(java.io.File(context.cacheDir, "in.csv").apply { writeBytes(bytes) })
+
+    /** The file is read off the main thread, so wait for what the screen does with it. */
+    private fun await(done: () -> Boolean) {
+        repeat(500) { shadowOf(android.os.Looper.getMainLooper()).idle(); if (done()) return; Thread.sleep(10) }
+        throw AssertionError("timed out")
+    }
+
+    private fun restoring(csv: String): SettingsActivity {
+        Db(context).addPerson("Alex", 6500, true); ModePrefs.set(context, PeopleMode.SOLO)
+        ShadowDialog.reset()
+        return settings().also { it.startRestore(csvUri(csv.toByteArray())) }
+    }
+
+    @Test fun restoreDialogTexts() {
+        val many = RestoreSummary(188, 24, listOf("Alex" to 150, "Sam Lee" to 35, null to 3), "Sam Lee")
+        assertEquals("Restore 188 weigh-ins?", restoreTitle(many))
+        assertEquals("Alex 150 · Sam Lee 35 · no name 3\nSam Lee will be added as the second person.\n24 more are already here and will be skipped.", restoreBody(many))
+        val one = RestoreSummary(1, 1, listOf("Alex" to 1), null)
+        assertEquals("Restore 1 weigh-in?", restoreTitle(one))
+        assertEquals("Alex 1\n1 more is already here and will be skipped.", restoreBody(one))
+        assertEquals("Alex 2", restoreBody(RestoreSummary(2, 0, listOf("Alex" to 2), null)))
+    }
+
+    @Test fun restoreCancelChangesNothing() {
+        restoring(twoRows)
+        await { ShadowDialog.getLatestDialog() != null }
+        val d = ShadowDialog.getLatestDialog()
+        assertNotNull(text(d.window!!.decorView, "Restore 2 weigh-ins?"))
+        d.findViewById<View>(android.R.id.button2).performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(0, Db(context).latest().size)
+        assertEquals(1, Db(context).people().size)
+        assertEquals(PeopleMode.SOLO, ModePrefs.get(context, Db(context)))
+    }
+
+    @Test fun restoreConfirmedAdds() {
+        val a = restoring(twoRows)
+        await { ShadowDialog.getLatestDialog() != null }
+        ShadowDialog.getLatestDialog().findViewById<View>(android.R.id.button1).performClick()
+        await { a.rows.lastMessage != null }
+        assertEquals("Restored 2 weigh-ins", a.rows.lastMessage)
+        assertEquals(2, Db(context).latest().size)
+        assertEquals(PeopleMode.DUO, ModePrefs.get(context, Db(context)))
+        assertNotNull(text(root(a), "Restore weigh-ins (CSV)")); assertNotNull(text(root(a), "Adds weigh-ins from a downloaded file."))
+        assertNotNull(text(root(a), "Saved in Blob-log only")) // the added person shows straight away
+    }
+
+    @Test fun notABlobLogFile() {
+        val a = restoring("hello\n")
+        val message = "That isn't a Blob-log CSV. Nothing was restored."
+        await { a.rows.lastMessage != null }
+        assertEquals(message, a.rows.lastMessage)
+        val tooBig = twoRows.toByteArray() + ByteArray(20 * 1024 * 1024) { '\n'.code.toByte() }
+        val notUtf8 = head.toByteArray() + "2023-11-14,22:13,65.00,Jos".toByteArray() + 0xE9.toByte() + ",no\n".toByteArray()
+        for (bytes in listOf(tooBig, notUtf8)) {
+            a.rows.toast("", null)
+            a.startRestore(csvUri(bytes))
+            await { a.rows.lastMessage != "" }
+            assertEquals(message, a.rows.lastMessage)
+        }
+        assertNull(ShadowDialog.getLatestDialog())
+        assertEquals(0, Db(context).latest().size)
+    }
+
+    @Test fun nothingToRestore() {
+        val a = restoring(head)
+        await { a.rows.lastMessage != null }
+        assertEquals("Nothing to restore. Those weigh-ins are already here.", a.rows.lastMessage)
+        assertNull(ShadowDialog.getLatestDialog())
+    }
+
+    @Test fun restoreFailureSaysNothingChanged() {
+        val a = restoring(twoRows)
+        await { ShadowDialog.getLatestDialog() != null }
+        Db.get(context).writableDatabase.execSQL("CREATE TRIGGER boom BEFORE INSERT ON reading BEGIN SELECT RAISE(ABORT, 'boom'); END")
+        ShadowDialog.getLatestDialog().findViewById<View>(android.R.id.button1).performClick()
+        await { a.rows.lastMessage != null }
+        assertEquals("Couldn't restore the file. Nothing was changed.", a.rows.lastMessage)
+        assertEquals(1, Db(context).people().size)
+        assertEquals(PeopleMode.SOLO, ModePrefs.get(context, Db(context)))
+    }
+
     private fun justMeTapped(): android.app.Dialog {
         Db(context).addPerson("Alex", 6500, true); Db(context).addPerson("Sam Lee", 5500, false)
         ModePrefs.set(context, PeopleMode.DUO)

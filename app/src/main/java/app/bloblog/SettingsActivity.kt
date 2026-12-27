@@ -1,7 +1,9 @@
 package app.bloblog
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.View
@@ -21,6 +23,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 
+private const val RESTORE_FAILED = "Couldn't restore the file. Nothing was changed."
+
 /** Settings: People, Appearance, Scale and Data (spec §5.3). */
 class SettingsActivity : ComponentActivity() {
     internal val rows = RowActions(this) {}
@@ -39,6 +43,8 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
+    private val open = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) startRestore(uri) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         applyAppTheme()
         super.onCreate(savedInstanceState)
@@ -50,6 +56,49 @@ class SettingsActivity : ComponentActivity() {
         super.onResume()
         scanState = Scanner.state(this)
         render() // here, so it's fresh after Find your scale
+    }
+
+    /** Reads the file and asks before adding anything. */
+    internal fun startRestore(uri: Uri) {
+        lifecycleScope.launch {
+            val weighIns = withContext(Dispatchers.IO) {
+                runCatching { parseWeighIns(readCsv(contentResolver, uri), ZoneId.systemDefault()) }
+            }.getOrElse { return@launch restoreFailed("That isn't a Blob-log CSV. Nothing was restored.", it) }
+            val summary = withContext(Dispatchers.IO) { runCatching { Db.get(this@SettingsActivity).previewRestore(weighIns) } }
+                .getOrElse { return@launch restoreFailed(RESTORE_FAILED, it) }
+            if (summary.added == 0) rows.toast("Nothing to restore. Those weigh-ins are already here.", null)
+            else confirmRestore(summary, weighIns)
+        }
+    }
+
+    private fun confirmRestore(summary: RestoreSummary, weighIns: List<CsvRow>) {
+        MaterialAlertDialogBuilder(this)
+            .setCustomTitle(stickerTitle(R.drawable.blob_notebook, restoreTitle(summary)))
+            .setMessage(restoreBody(summary))
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Restore") { _, _ -> restore(weighIns) }
+            .show()
+            .fillConfirm()
+    }
+
+    private fun restore(weighIns: List<CsvRow>) {
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    // The mode is set here too, so closing the screen meanwhile can't skip it.
+                    Db.get(this@SettingsActivity).restore(weighIns)
+                        .also { if (it.newPerson != null) ModePrefs.set(this@SettingsActivity, PeopleMode.DUO) }
+                }
+            }.onSuccess {
+                render()
+                rows.toast("Restored ${it.added} weigh-in${if (it.added == 1) "" else "s"}", R.drawable.blob_notebook)
+            }.onFailure { restoreFailed(RESTORE_FAILED, it) }
+        }
+    }
+
+    private fun restoreFailed(message: String, e: Throwable) {
+        Log.w("Bloblog", "restore failed", e)
+        rows.toast(message, null)
     }
 
     private fun render() {
@@ -97,18 +146,27 @@ class SettingsActivity : ComponentActivity() {
         }, lp(top = 4))
 
         col.addView(text("Data", 16f, R.attr.bl_text, bold = true), lp(top = 32))
-        col.addView(LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(56)
-            isClickable = true; background = tapBackground()
-            setOnClickListener { fileName = "blob-log-${LocalDate.now()}.csv"; save.launch(fileName) }
-            addView(ImageView(this@SettingsActivity).apply { setImageResource(R.drawable.blob_notebook); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
-                LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(12) })
-            addView(LinearLayout(this@SettingsActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(text("Download weigh-ins (CSV)", 14f, R.attr.bl_text))
-                addView(text("Everyone's weigh-ins, one row each.", 12f, R.attr.bl_textMuted))
-            })
+        col.addView(dataRow(R.drawable.blob_notebook, "Download weigh-ins (CSV)", "Everyone's weigh-ins, one row each.") {
+            fileName = "blob-log-${LocalDate.now()}.csv"; save.launch(fileName)
         }, lp(top = 8))
+        col.addView(View(this).apply { fill(R.attr.bl_divider) }, LinearLayout.LayoutParams(-1, dp(1)))
+        // Any type: Drive and others label CSV files inconsistently.
+        col.addView(dataRow(null, "Restore weigh-ins (CSV)", "Adds weigh-ins from a downloaded file.") { open.launch(arrayOf("*/*")) })
+    }
+
+    /** A row in Data. With no [sticker] the text still lines up with the row above. */
+    private fun dataRow(sticker: Int?, title: String, caption: String, onClick: () -> Unit) = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(56)
+        isClickable = true; background = tapBackground()
+        setOnClickListener { onClick() }
+        addView(ImageView(this@SettingsActivity).apply {
+            if (sticker != null) setImageResource(sticker); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(12) })
+        addView(LinearLayout(this@SettingsActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(text(title, 14f, R.attr.bl_text))
+            addView(text(caption, 12f, R.attr.bl_textMuted))
+        })
     }
 
     private fun tapBackground() = obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground)).run { getDrawable(0).also { recycle() } }
@@ -139,23 +197,13 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private fun confirmSolo(name: String) {
-        val title = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(24), dp(24), 0)
-            addView(ImageView(this@SettingsActivity).apply {
-                setImageResource(R.drawable.blob_question); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LinearLayout.LayoutParams(dp(56), dp(56)))
-            addView(TextView(this@SettingsActivity, null, 0, com.google.android.material.R.style.MaterialAlertDialog_Material3_Title_Text).apply { text = "Switch to Just me?" })
-        }
         val dialog = MaterialAlertDialogBuilder(this)
-            .setCustomTitle(title)
+            .setCustomTitle(stickerTitle(R.drawable.blob_question, "Switch to Just me?"))
             .setMessage("$name's weigh-ins will be held back, and you'll be asked \"Whose?\" for each one. Their weigh-ins so far are kept.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Switch") { _, _ -> ModePrefs.set(this, PeopleMode.SOLO); render() }
             .show()
-        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).apply {
-            fill(R.attr.bl_select, 20); setTextColor(token(R.attr.bl_onSelect))
-        }
+        dialog.fillConfirm()
     }
 
     private fun personRow(p: Person, startCenti: Int, hcAvailable: Boolean): View {
