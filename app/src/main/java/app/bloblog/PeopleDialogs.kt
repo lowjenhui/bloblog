@@ -23,7 +23,11 @@ fun ComponentActivity.stickerTitle(sticker: Int, title: String) = LinearLayout(t
 
 /** Makes a shown dialog's confirm button the filled pill (DESIGN.md Dialogs). */
 fun androidx.appcompat.app.AlertDialog.fillConfirm(fillAttr: Int = R.attr.bl_select, textAttr: Int = R.attr.bl_onSelect) =
-    getButton(android.app.AlertDialog.BUTTON_POSITIVE).run { fill(fillAttr, 20); setTextColor(context.token(textAttr)) }
+    getButton(android.app.AlertDialog.BUTTON_POSITIVE).run {
+        fill(fillAttr, 20)
+        backgroundTintList = null // Material's text button tints its background transparent, which would hide the pill
+        setTextColor(context.token(textAttr))
+    }
 
 /**
  * Add ([p] null) or edit a person. Adding switches to Two people and backfills (spec §5.8, §7.3).
