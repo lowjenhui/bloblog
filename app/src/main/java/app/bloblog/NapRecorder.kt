@@ -12,9 +12,6 @@ import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.sqrt
 
-/** [piece] is one piece of sound, -1..1. */
-fun interface Recogniser { fun scores(piece: FloatArray): Scores }
-
 interface ClipSink {
     fun save(spec: ClipSpec, pcm: ShortArray)
     fun remove(spec: ClipSpec)
