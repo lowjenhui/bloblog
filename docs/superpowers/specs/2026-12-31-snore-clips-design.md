@@ -5,11 +5,11 @@
 ## 1. Why
 Both people in the household snore, so the phone's own snore detection can't say whose snoring it heard. The owner wants to track each person's snoring and compare nights.
 
-This is step one: the owner records naps taken alone. It shows whether the phone catches their snoring reliably, and collects clips known to be theirs.
+This is step one: naps are recorded and labelled with who was napping. It shows whether the phone catches snoring reliably, and collects clips known to be each person's. Labelling who was added by the owner on 2026-12-31, as the second person naps too.
 
 **Goals:** one tap to start; a small, fixed amount of space; easy to hear what was caught, and what was not.
 
-**Not included:** telling two people apart, whole nights with two people, graphs or comparisons, sending clips off the phone, snoring in the CSV or Health Connect, any medical reading of the results.
+**Not included:** the app telling two people apart by itself, whole nights with two people, graphs or comparisons, sending clips off the phone, snoring in the CSV or Health Connect, any medical reading of the results.
 
 **Constraint (owner, 2026-12-31):** the project stays free, with no paid services to build or run it. That is the reason for avoiding cloud services; being offline is not a requirement in itself.
 
@@ -34,7 +34,7 @@ This is step one: the owner records naps taken alone. It shows whether the phone
 
 ## 3. What the owner sees
 
-**Home**, owner's tab only, between the graph legend and History:
+**Home**, on each person's tab (not Compare), between the graph legend and History. The last nap is that person's, or one with both:
 
 ```
 Snoring                              [Record snoring]
@@ -44,7 +44,9 @@ Last nap Thu 31 Dec · 14 min                        ›
 - The button starts straight away and opens the Snoring screen. The rest of the row opens the screen without starting. Before the first nap the second line is `Record a nap to hear if you snore.`
 - While recording, the button is `Stop` and the second line is `Listening · 23 min`.
 
-**First use:** a dialog before the system's microphone prompt: `Blob-log listens for snores while you nap. It keeps short clips on this phone and throws the rest away.` If refused: `Blob-log can't listen without the microphone.` with a button to the app's system settings.
+**First use:** a dialog before the system's microphone prompt: `Blob-log listens for snores while you nap. It keeps short clips on this phone and throws the rest away. Make sure anyone napping with you is happy with that.` If refused: `Blob-log can't listen without the microphone.` with a button to the app's system settings.
+
+**Who's napping?** In Two people mode, starting asks first, in a dialog titled `Who's napping?`: each person's name, `Both of us`, and `Cancel`. Recording starts on the choice. In Just me it doesn't ask, and the nap is the owner's.
 
 **Snoring screen**, while recording:
 
@@ -60,12 +62,13 @@ After that, the naps, newest first:
 
 ```
 Thu 31 Dec · 14:10 · 1 h 05 min
-Snoring 14 min                                   ›
+Alex · Snoring 14 min                            ›
 ```
 
 Tapping a nap opens it:
 
 ```
+Alex                                  [Change]
 Snoring 14 min
 Microphone was blocked for 12 min        (only if so)
 
@@ -79,6 +82,8 @@ Other sounds (8)
 🗑 Delete nap
 ```
 
+- **Who:** in Two people mode, `Change` opens the same `Who's napping?` choice, to correct it afterwards. In Just me the name and `Change` aren't shown.
+- **A nap with both:** each snore clip also has chips for who it was: each person's name and `Both`. Tapping one picks it, tapping it again clears it. The heading adds `8 labelled`, and clips start with no label, never a guess. The minutes are for the whole nap and aren't split. A nap with one person has no such chips: every snore in it is theirs.
 - Tapping a clip plays it; tapping again stops it. Only one plays at a time.
 - A mark can be tapped again to undo it. It moves nothing and doesn't change the minutes: the marks say how far to trust the minutes. With any marks, the heading reads `Snores (26) · 2 marked wrong`.
 - Deleting a nap asks first and removes its clips.
@@ -96,18 +101,19 @@ Other sounds (8)
 7. **Space.** A clip is about 0.3 MB, uncompressed so later comparison isn't affected. A nap is about 22 MB at most (60 snores and 10 others). All clips together stay under 200 MB: the oldest are deleted first. With under 500 MB free on the phone, no clips are saved, minutes still count, and the nap says `Not enough space to save clips.`
 8. **Ending.** It stops on `Stop`, or by itself after 4 hours. A recording under 1 minute is thrown away.
 9. **Interruptions.** If another app takes the microphone (a call, or the phone's own snore detection), the blocked time is measured and shown. If Android or a flat battery ends the recording, what was heard so far is kept and the nap says `Stopped early at 14:48`. It never restarts by itself.
-10. **Whose.** Every nap belongs to the owner.
+10. **Whose.** A nap belongs to one person, or to both. Only a person chooses this; the app never does.
 
 ## 5. Privacy
 - Clips are in the app's private storage. They are left out of cloud backup already, and will also be left out of direct phone-to-phone transfer. Weigh-ins still transfer as before.
 - This feature doesn't use the internet, so the app still doesn't ask for that permission, and the Privacy screen's "nothing leaves your phone" stays true. If a later feature needs the internet, that text changes with it.
 - The Privacy screen, README and SPEC gain: `If you record a nap, Blob-log uses the microphone and keeps short clips on this phone. Nothing is recorded unless you start it.`
+- Anyone in the room should agree to it first. The first-use dialog says so.
 - Uninstalling deletes the clips. There is no copy elsewhere.
 
 ## 6. Data and parts
 Database version 5 (upgrading keeps everything):
-- `nap(id, person_id, started_at, ended_at, snore_ms, blocked_ms, end_reason, clips_deleted, clips_skipped)`. The last two count clips removed to stay under 200 MB, and clips not saved because the phone was nearly full. Saved every minute, so a crash loses at most a minute of counting.
-- `snore_clip(id, nap_id, at, file, kind, score, loudness, mark)`. `kind` is snore or other.
+- `nap(id, who, started_at, ended_at, snore_ms, blocked_ms, end_reason, clips_deleted, clips_skipped)`. The last two count clips removed to stay under 200 MB, and clips not saved because the phone was nearly full. `who` is a person's id, or 0 for both. Saved every minute, so a crash loses at most a minute of counting.
+- `snore_clip(id, nap_id, at, file, kind, score, loudness, mark, who)`. `kind` is snore or other. `who` is empty until labelled, and only used in a nap with both.
 
 New permissions: microphone, foreground service, foreground service (microphone), wake lock.
 
@@ -125,8 +131,7 @@ Parts, kept separate so the rules can be tested without a microphone:
 - Snoring minutes look right against a separate recording of one nap, made on another device.
 
 ## 8. Later
-1. Solo clips of the second person, with their agreement.
-2. Test whether the two can be told apart: train on some recordings, check on others. Go on only if at least 85% of clear single-person snores are right. This needs a way to get clips off the phone.
-3. Nights with both people, then comparing nights.
+1. Test whether the two can be told apart: train on some recordings, check on others. Go on only if at least 85% of clear single-person snores are right. This needs a way to get clips off the phone.
+2. Nights with both people, then comparing nights.
 
 Each gets its own design.

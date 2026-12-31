@@ -78,11 +78,14 @@ class NapRecorder(private val recogniser: Recogniser, private val sink: ClipSink
 **Produces:**
 ```kotlin
 enum class NapEnd { STOPPED, LIMIT, INTERRUPTED }
-data class Nap(val id: Long, val startedAt: Long, val endedAt: Long, val snoreMs: Long, val blockedMs: Long,
+const val BOTH = 0L
+data class Nap(val id: Long, val who: Long, val startedAt: Long, val endedAt: Long, val snoreMs: Long, val blockedMs: Long,
                val end: NapEnd?, val clipsDeleted: Int, val clipsSkipped: Int)          // end null: recording
 data class SnoreClip(val id: Long, val napId: Long, val at: Long, val file: String, val kind: ClipKind,
-                     val score: Float, val loudness: Float, val marked: Boolean)        // marked: the kind is wrong
-fun Db.startNap(personId: Long, at: Long): Long
+                     val score: Float, val loudness: Float, val marked: Boolean, val who: Long?)   // marked: the kind is wrong; who: null is unlabelled
+fun Db.startNap(who: Long, at: Long): Long                // a person's id, or BOTH
+fun Db.setNapWho(id: Long, who: Long)                     // clip labels are kept
+fun Db.labelClip(id: Long, who: Long?)
 fun Db.updateNap(id: Long, heardMs: Long, snoreMs: Long, blockedMs: Long, end: NapEnd?) // ended_at = started_at + heardMs
 fun Db.naps(): List<Nap>                                  // newest first
 fun Db.clips(napId: Long): List<SnoreClip>                // oldest first
@@ -96,13 +99,13 @@ class ClipStore(context: Context, db: Db, limitBytes: Long = 200_000_000, freeBy
 ```
 
 **Decisions:**
-- Database version 5, through one shared function as version 4 did. `nap(id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL, started_at INTEGER NOT NULL, ended_at INTEGER NOT NULL, snore_ms INTEGER NOT NULL DEFAULT 0, blocked_ms INTEGER NOT NULL DEFAULT 0, end_reason TEXT, clips_deleted INTEGER NOT NULL DEFAULT 0, clips_skipped INTEGER NOT NULL DEFAULT 0)`; `snore_clip(id INTEGER PRIMARY KEY, nap_id INTEGER NOT NULL, at INTEGER NOT NULL, file TEXT NOT NULL, kind TEXT NOT NULL, score REAL NOT NULL, loudness REAL NOT NULL, mark INTEGER NOT NULL DEFAULT 0)`.
+- Database version 5, through one shared function as version 4 did. `nap(id INTEGER PRIMARY KEY, who INTEGER NOT NULL, started_at INTEGER NOT NULL, ended_at INTEGER NOT NULL, snore_ms INTEGER NOT NULL DEFAULT 0, blocked_ms INTEGER NOT NULL DEFAULT 0, end_reason TEXT, clips_deleted INTEGER NOT NULL DEFAULT 0, clips_skipped INTEGER NOT NULL DEFAULT 0)`; `snore_clip(id INTEGER PRIMARY KEY, nap_id INTEGER NOT NULL, at INTEGER NOT NULL, file TEXT NOT NULL, kind TEXT NOT NULL, score REAL NOT NULL, loudness REAL NOT NULL, mark INTEGER NOT NULL DEFAULT 0, who INTEGER)`.
 - Files: `filesDir/snores/<nap id>/<spec.from>.wav`, 16-bit mono PCM with the standard 44-byte header. Write to a `.tmp`, rename, then add the row.
 - After each save, delete the oldest clips (file and row) until under the limit, adding to that nap's `clips_deleted`. Under 500,000,000 bytes free: save nothing and add to `clips_skipped`.
 - `<device-transfer>` excludes `file` / `snores` only, so weigh-ins still move to a new phone.
 
 **Steps**
-- [ ] Write `NapDbTest`: `savedNapReadsBack`, `endComesFromHeardTimeNotClock`, `interruptedNapClosed`, `interruptedShortNapReturnedForDeletion`, `runningNapLeftAlone`, `markAndUnmark`. `ClipStoreTest`: `wavRoundTrip`, `oldestDeletedFirstAndCounted`, `minutesStayWhenClipsGo`, `nearlyFullPhoneSkips`, `deleteNapTakesFilesAndRows`, `missingFileReadsNull`. `DbTest`: `upgradesV4KeepsEverything`; extend `everyUpgradeEndsWithTheSameTables` to start from 4 too. `PrivacyTest`: `clipsStayOutOfPhoneTransfer` (parses the XML: `snores` excluded, nothing else in that section).
+- [ ] Write `NapDbTest`: `savedNapReadsBack`, `endComesFromHeardTimeNotClock`, `interruptedNapClosed`, `interruptedShortNapReturnedForDeletion`, `runningNapLeftAlone`, `markAndUnmark`, `napWhoChanges`, `clipLabelledAndCleared`, `clipsStartUnlabelled`. `ClipStoreTest`: `wavRoundTrip`, `oldestDeletedFirstAndCounted`, `minutesStayWhenClipsGo`, `nearlyFullPhoneSkips`, `deleteNapTakesFilesAndRows`, `missingFileReadsNull`. `DbTest`: `upgradesV4KeepsEverything`; extend `everyUpgradeEndsWithTheSameTables` to start from 4 too. `PrivacyTest`: `clipsStayOutOfPhoneTransfer` (parses the XML: `snores` excluded, nothing else in that section).
 - [ ] See them fail, implement, then run the full suite: `./gradlew :app:testDebugUnitTest`. Pass.
 
 ### Task 3: Recogniser and recording service
@@ -117,7 +120,7 @@ class SnoreService : Service() {
     companion object {
         @Volatile var runningNap: Long?          // the recording nap, or null
         @Volatile var problem: Problem?          // why the last start or stop kept nothing; the screen shows and clears it
-        fun start(c: Context); fun stop(c: Context)
+        fun start(c: Context, who: Long); fun stop(c: Context)
         internal var newMic: (Context) -> Mic; internal var newRecogniser: (Context) -> Recogniser   // tests replace these
     }
 }
@@ -151,20 +154,21 @@ enum class Problem { TOO_SHORT, NO_MICROPHONE }
 - The first-use dialog has `Cancel` / `Continue`, and shows only while the permission isn't granted. After a refusal, the button is `Open settings`.
 - When the screen opens, it calls `closeInterruptedNaps(runningNap)` and deletes the short ones. While recording, it refreshes every 5 s.
 - Extra texts: `Stopped after 4 hours.`; `Too short to keep.`; `Couldn't use the microphone. Try again.`; `This clip isn't on this phone.`; with no naps, `Record a nap to hear if you snore.` Delete dialog: title `Delete this nap?`, message `Its clips are deleted too. This can't be undone.`, `Cancel` / `Delete`.
+- Order when starting: microphone permission, then `Who's napping?`, then record. The name lists use `Db.activePeople(mode)`. Name chips look like the tag chips in the row sheet and announce on or off (`isSelected`).
 - `ClipPlayer` reads the WAV, raises it so the peak is at -3 dBFS, by at most 40 dB, and plays it with `AudioTrack`. It stops when the screen is left. `loudest` marks the snore clip with the highest loudness.
 - `Delete nap` isn't shown for the nap being recorded.
 
 **Steps**
-- [ ] Write `SnoreActivityTest`: `textsForLengths` (0:59, 1:00, 59:59, 1:05:00), `startAsksThenRecords`, `refusalOffersSettings`, `rotationStartsOneNap`, `recordingShowsStopAndMinutes`, `napsNewestFirst`, `staleNapReadsStoppedEarly`, `problemsShownOnce`. `NapActivityTest`: `showsSnoresAndOtherSounds`, `loudestLabelled`, `markCountsAndUndo`, `markKeepsMinutes`, `blockedTimeShownOnlyIfAny`, `noSnoresText`, `deletedClipsText`, `skippedClipsText`, `deleteNapAsksFirst`, `playingAnotherStopsTheFirst`, `playbackBoostIsLimited`, `tapTargetsAtLeast48dp`.
+- [ ] Write `SnoreActivityTest`: `textsForLengths` (0:59, 1:00, 59:59, 1:05:00), `startAsksThenRecords`, `twoPeopleAskWho`, `cancelWhoRecordsNothing`, `justMeDoesNotAsk`, `refusalOffersSettings`, `rotationStartsOneNap`, `recordingShowsStopAndMinutes`, `napsNewestFirst`, `staleNapReadsStoppedEarly`, `problemsShownOnce`. `NapActivityTest`: `showsSnoresAndOtherSounds`, `loudestLabelled`, `changeWho`, `bothNapLabelsClips`, `labelClearedByTappingAgain`, `onePersonNapHasNoLabels`, `justMeHidesWho`, `markCountsAndUndo`, `markKeepsMinutes`, `blockedTimeShownOnlyIfAny`, `noSnoresText`, `deletedClipsText`, `skippedClipsText`, `deleteNapAsksFirst`, `playingAnotherStopsTheFirst`, `playbackBoostIsLimited`, `tapTargetsAtLeast48dp`.
 - [ ] See them fail, implement, run the full suite: pass.
 
 ### Task 5: Home row
 **Files:** `HomeAdapter.kt`, `MainActivity.kt`; test `HomeTest`
 
 **Consumes:** `SnoreService.runningNap`, `SnoreActivity.EXTRA_START`, `Db.naps()`, `minText`.
-- `class HomeItem.Snoring(val line: String, val recording: Boolean)`, placed after `Graph`, owner's tab only. `HomeAdapter` gains `onSnoring: () -> Unit = {}` and `onSnoringButton: () -> Unit = {}`.
+- `class HomeItem.Snoring(val line: String, val recording: Boolean)`, placed after `Graph` on every person's tab, not Compare. Its last nap is the newest whose `who` is that person or `BOTH`. `HomeAdapter` gains `onSnoring: () -> Unit = {}` and `onSnoringButton: () -> Unit = {}`.
 - The button opens `SnoreActivity` with `EXTRA_START`, or calls `SnoreService.stop` while recording. Home redraws once a minute while recording and visible, keeping its scroll position. It closes interrupted naps when it resumes, as the Snoring screen does.
-- [ ] Tests: `snoringRowOnOwnerTabOnly`, `snoringRowBeforeFirstNap`, `snoringRowShowsLastNap`, `recordButtonStarts`, `stopButtonWhileRecording`, `snoringRowNotSwipeable`. See them fail, implement, run the full suite: pass.
+- [ ] Tests: `snoringRowOnEachPersonsTab`, `notOnCompare`, `rowShowsThatPersonsLastNap`, `snoringRowBeforeFirstNap`, `snoringRowShowsLastNap`, `recordButtonStarts`, `stopButtonWhileRecording`, `snoringRowNotSwipeable`. See them fail, implement, run the full suite: pass.
 
 ### Task 6: Privacy text, docs and phone checks
 **Files:** `PrivacyActivity.kt`, `PrivacyTest.kt`, `README.md`, `SPEC.md`, `DESIGN.md`, `PRD.md`, `docs/PHONE-TESTS.md`, `CLAUDE.md` (APK size), the design's status line
