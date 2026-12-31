@@ -8,8 +8,10 @@ import android.widget.EditText
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -235,6 +237,16 @@ class SettingsTest {
     private fun editAlex(a: SettingsActivity): android.app.Dialog {
         (text(root(a), "Alex (Me)")!!.parent.parent as View).performClick()
         return ShadowDialog.getLatestDialog()
+    }
+
+    @Test fun filledFieldsShowTheirLabels() {
+        Db(context).addPerson("Alex", 6630, true)
+        val d = editAlex(settings())
+        fun shown(label: String) = text(d.window!!.decorView, label)?.visibility == android.view.View.VISIBLE
+        assertTrue(shown("Name")); assertTrue(shown("Starting weight (kg)"))
+        assertFalse(shown("Goal (kg, optional)")) // empty: the field itself says it
+        fields(d)[2].setText("63")
+        assertTrue(shown("Goal (kg, optional)"))
     }
 
     @Test fun goalSavedAndCleared() {

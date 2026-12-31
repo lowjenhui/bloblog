@@ -105,7 +105,7 @@ Intentional exceptions: the "Whose?" row sits **−1** above its slot so it cove
 - **Lists:** row text is inset 16 from the screen edge, and so are the dividers, on both sides. A `divider` goes under each row **except the last** (History, People, the bottom sheet). A highlighted row (a "Whose?" weigh-in) has a full-bleed `notice` background, edge to edge, with square corners. It sits 1 higher so it covers the divider above it, and its text stays at 16.
 - **Show more row:** under the 5th History row, a plain text row: 14 `text-muted` `Show N more ▾`, inset 16 like the row text, 48 tall, no fill and no divider. It is a low-emphasis action, so it must not look like a chip. One tap shows the whole month.
 - **Toast:** a `text`-coloured background with white text, 16 radius, and the scale-blob sticker at 36.
-- **Dialogs:** 24 radius and 24 padding. The confirm button is a filled pill. The Delete button uses `danger`. "Delete weigh-in" in the row sheet is plain `text` with the bin icon, so it isn't mistaken for the second person's pink.
+- **Dialogs:** 24 radius and 24 padding. Like bottom sheets, they are plain white in Colourful and Calm, so `surface-grey` chips show on them. The confirm button is a filled pill. The Delete button uses `danger`. "Delete weigh-in" in the row sheet is plain `text` with the bin icon, so it isn't mistaken for the second person's pink.
 
 ## Stickers
 

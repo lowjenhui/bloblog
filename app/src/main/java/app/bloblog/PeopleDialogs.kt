@@ -6,8 +6,10 @@ import android.view.View
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.util.Locale
 
@@ -48,12 +50,20 @@ fun ComponentActivity.personDialog(p: Person?, onCancel: () -> Unit = {}, firstP
     val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
         if (firstPerson) addView(ImageView(this@personDialog).apply { setImageResource(R.drawable.blob_wave); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
             LinearLayout.LayoutParams(dp(64), dp(64)).apply { gravity = Gravity.CENTER_HORIZONTAL })
-        addView(name); addView(weight)
-        if (!firstPerson) addView(goal) // setup doesn't ask
+        for (f in listOfNotNull(name, weight, goal.takeIf { !firstPerson })) { // setup doesn't ask for a goal
+            // An empty field shows its hint; once filled, the label says what it is. TalkBack reads the hint either way.
+            val label = TextView(this@personDialog).apply {
+                text = f.hint; textSize = 12f; setTextColor(token(R.attr.bl_textMuted)); setPadding(dp(4), dp(8), 0, 0)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            fun update() { label.visibility = if (f.text.isEmpty()) View.INVISIBLE else View.VISIBLE }
+            f.doAfterTextChanged { update() }; update()
+            addView(label); addView(f)
+        }
     }
     val dialog = MaterialAlertDialogBuilder(this)
         .setTitle(if (firstPerson) "Who uses the scale?" else if (p == null) "Add person" else "Edit person")
-        .setView(form)
+        .setView(ScrollView(this).apply { addView(form) }) // three fields with large text and the keyboard up
         .setPositiveButton(if (firstPerson) "Next" else "Save", null) // real handler below, so invalid input keeps the dialog open
         .apply {
             if (firstPerson) setCancelable(false)

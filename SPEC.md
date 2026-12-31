@@ -122,7 +122,7 @@ The title is `Settings`. Four sections, **People**, **Appearance**, **Scale** th
   - `›`
 - Button: `+ Add person`, hidden once there are two people.
 - Note under the people list: in Just me, `Weigh-ins far from your weight are held back and ask “Whose?”, so guests and bags never reach Health Connect.`; in Two people, `Weigh-ins are matched to the closest person. Only the person marked (Me) is sent to Health Connect.`
-- Tap a person → an edit dialog with fields `Name`, `Starting weight (kg)` and `Goal (kg, optional)`, and the buttons `Cancel` / `Save`. Validation: `Enter a name.` and `Enter a weight between 20 and 250 kg.` (for the goal too; an empty goal means none). The owner (Me) can't be changed.
+- Tap a person → an edit dialog with fields `Name`, `Starting weight (kg)` and `Goal (kg, optional)`, and the buttons `Cancel` / `Save`. A filled field has its name above it (12, muted); an empty one shows it inside. Validation: `Enter a name.` and `Enter a weight between 20 and 250 kg.` (for the goal too; an empty goal means none). The owner (Me) can't be changed.
 - Add person → the same dialog, titled `Add person`. After saving, unassigned weigh-ins are matched to the new person (rule 3), then the message `Matched 6 earlier weigh-ins to Sam Lee` shows (none if 0).
 
 **Appearance**
