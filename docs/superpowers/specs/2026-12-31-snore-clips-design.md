@@ -1,6 +1,6 @@
 # Snore clips from solo naps: Design
 
-**Status:** draft, waiting for the owner's approval. The approach (listen live, save only snore clips) was approved on 2026-12-31. Base spec: [SPEC.md](../../../SPEC.md). Look and feel: [DESIGN.md](../../../DESIGN.md). Times and numbers in the examples are made up.
+**Status:** approved by the owner, 2026-12-31, with LiteRT. The boost in rule 1 and the two extra columns in section 6 were added while planning. Plan: [2026-12-31-snore-clips.md](../../plans/2026-12-31-snore-clips.md). Base spec: [SPEC.md](../../../SPEC.md). Look and feel: [DESIGN.md](../../../DESIGN.md). Times and numbers in the examples are made up.
 
 ## 1. Why
 Both people in the household snore, so the phone's own snore detection can't say whose snoring it heard. The owner wants to track each person's snoring and compare nights.
@@ -28,6 +28,8 @@ This is step one: the owner records naps taken alone. It shows whether the phone
 - The model (4.1 MB) is bundled in the app. The runtime adds about 4.5 MB before compression. The release build includes 64-bit ARM only, so it grows from about 3 MB to roughly 11 MB.
 - Accuracy doesn't separate them: MediaPipe runs the same model. On 1,070 ESC-50 recordings (2026-12-31, on a computer), both gave identical snoring scores in all 5,350 pieces compared.
 - With this design's half-overlapping pieces and the 0.3 score, LiteRT caught 39 of 40 snoring recordings and wrongly flagged 18 of 1,030 others. Ten of those 18 were breathing (out of 40 breathing recordings), so heavy breathing is the likeliest false snore.
+- **Quiet snores:** played at the level a phone across a room might record (-60 dBFS), only 30 of 40 were caught. Boosting quiet sound first caught all 40.
+- **Fan or air conditioning:** with steady noise 10 dB below the snore, 25 to 33 of 40 were caught with the boost, at four different levels. A noisy room will undercount.
 - Not checked yet: snoring heard across a real bedroom, or battery use on the phone.
 
 ## 3. What the owner sees
@@ -85,7 +87,7 @@ Other sounds (8)
 **Notification** while recording: `Listening for snores`, with `Stop`. Android also shows its green microphone dot. If notifications are off, recording still works and is stopped in the app.
 
 ## 4. Rules
-1. **Listening.** Sound is taken as 16 kHz mono and checked in pieces of about 1 second, each overlapping the last by half. Only the latest 15 seconds or so are held, in memory.
+1. **Listening.** Sound is taken as 16 kHz mono and checked in pieces of about 1 second, each overlapping the last by half. Only the latest 15 seconds or so are held, in memory. Quiet sound is boosted by up to 30 dB for the check only. Saved clips and loudness use the sound as recorded, and playback is boosted so quiet clips can be heard.
 2. **A snore** is a piece whose `Snoring` score is at least 0.3. That number is a starting guess, to be set from the first naps. It lives in one place in the code.
 3. **Snoring minutes** run from the first snore to the last one in a stretch. Snores up to 10 seconds apart belong to the same stretch, so the pause between breaths counts. Minutes keep counting when no more clips can be saved.
 4. **Snore clips** are 10 seconds long and start 2 seconds before the snore. At most one starts every 30 seconds, so they spread over the nap, and at most 60 are kept.
@@ -104,7 +106,7 @@ Other sounds (8)
 
 ## 6. Data and parts
 Database version 5 (upgrading keeps everything):
-- `nap(id, person_id, started_at, ended_at, snore_ms, blocked_ms, end_reason)`. Saved every minute, so a crash loses at most a minute of counting.
+- `nap(id, person_id, started_at, ended_at, snore_ms, blocked_ms, end_reason, clips_deleted, clips_skipped)`. The last two count clips removed to stay under 200 MB, and clips not saved because the phone was nearly full. Saved every minute, so a crash loses at most a minute of counting.
 - `snore_clip(id, nap_id, at, file, kind, score, loudness, mark)`. `kind` is snore or other.
 
 New permissions: microphone, foreground service, foreground service (microphone), wake lock.
