@@ -1,10 +1,10 @@
 # To test on the phone
 
-Everything here passes its automatic tests but hasn't been tried on a real phone. Branch: `claude/tender-ptolemy-ovcmxm`. Don't merge it into `main` until section A to E is ticked.
+Everything here passes its automatic tests but hasn't been tried on a real phone. It was merged into `main` on 2026-12-31, before these checks, at the owner's request.
 
 ## Before installing
-- [ ] Download a CSV from the app that's on the phone now, and keep it somewhere outside the app. This is the only way back: once the new version has opened the database, an older version can't. Going back means uninstalling, then installing the older version. The version from before this branch can't restore a CSV.
-- [ ] Build on the computer used before, so it installs over the current app: `git fetch`, `git checkout claude/tender-ptolemy-ovcmxm`, `git pull`, then `./gradlew :app:assembleRelease`.
+- [x] Download a CSV from the app that's on the phone now, and keep it somewhere outside the app. This is the only way back: once the new version has opened the database, an older version can't. Going back means uninstalling, then installing the older version. The version from before this branch can't restore a CSV.
+- [ ] Build on the computer used before, so it installs over the current app: `git checkout main`, `git pull`, then `./gradlew :app:assembleRelease`.
 
 ## A. After installing
 - [ ] All weigh-ins, people and the theme are still there.
