@@ -33,6 +33,10 @@
         <activity android:name=".FindScaleActivity" android:exported="false" android:label="Find your scale"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" /> <!-- rotating keeps the scale it found -->
 
+        <activity android:name=".SnoreActivity" android:exported="false" android:label="Snoring" />
+
+        <activity android:name=".NapActivity" android:exported="false" android:label="Snoring" />
+
         <activity android:name=".PrivacyActivity" android:exported="true" android:label="Privacy">
             <intent-filter>
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />

@@ -247,7 +247,15 @@ class SnoreService : Service() {
         val stop = PendingIntent.getService(
             this, 0, Intent(this, SnoreService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
         )
+        // one Snoring screen, however often the notification is tapped
+        val open = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, SnoreActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
         return Notification.Builder(this, CHANNEL)
+            .setContentIntent(open)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("Listening for snores")
             .setOngoing(true)
