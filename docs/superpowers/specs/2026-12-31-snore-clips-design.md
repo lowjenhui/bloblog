@@ -26,7 +26,9 @@ This is step one: the owner records naps taken alone. It shows whether the phone
 **Sound recogniser** (builder's call): Google's YAMNet model, run with LiteRT 1.4.2. It has a `Snoring` label.
 - MediaPipe's ready-made audio library is also free, but was rejected on size: about 21 MB of 64-bit ARM code before compression, against about 4.5 MB. It also brings in a Google reporting library that asks for internet access, which this feature doesn't need.
 - The model (4.1 MB) is bundled in the app. The runtime adds about 4.5 MB before compression. The release build includes 64-bit ARM only, so it grows from about 3 MB to roughly 11 MB.
-- Checked on a computer: the model loads and runs in LiteRT. Not checked yet: how well it hears real snoring, or battery use on the phone.
+- Accuracy doesn't separate them: MediaPipe runs the same model. On 1,070 ESC-50 recordings (2026-12-31, on a computer), both gave identical snoring scores in all 5,350 pieces compared.
+- With this design's half-overlapping pieces and the 0.3 score, LiteRT caught 39 of 40 snoring recordings and wrongly flagged 18 of 1,030 others. Ten of those 18 were breathing (out of 40 breathing recordings), so heavy breathing is the likeliest false snore.
+- Not checked yet: snoring heard across a real bedroom, or battery use on the phone.
 
 ## 3. What the owner sees
 
