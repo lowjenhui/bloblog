@@ -11,6 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.xmlpull.v1.XmlPullParser
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -21,6 +22,19 @@ class PrivacyTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test fun cloudBackupIsOff() = assertEquals(0, context.applicationInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP)
+
+    @Test fun clipsStayOutOfPhoneTransfer() {
+        val xml = context.resources.getXml(R.xml.data_extraction_rules)
+        val rules = mutableListOf<String>()
+        var inTransfer = false
+        while (xml.next() != XmlPullParser.END_DOCUMENT) {
+            if (xml.eventType == XmlPullParser.START_TAG) {
+                if (xml.name == "device-transfer") inTransfer = true
+                else if (inTransfer) rules.add("${xml.name} ${xml.getAttributeValue(null, "domain")} ${xml.getAttributeValue(null, "path")}")
+            } else if (xml.eventType == XmlPullParser.END_TAG && xml.name == "device-transfer") inTransfer = false
+        }
+        assertEquals(listOf("exclude file snores"), rules)
+    }
 
     @Test fun privacyTextAvoidsStatusBar() {
         val a = Robolectric.buildActivity(PrivacyActivity::class.java).setup().get()

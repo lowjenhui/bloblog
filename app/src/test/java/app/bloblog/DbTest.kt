@@ -212,6 +212,31 @@ class DbTest {
     private val v3 = arrayOf("$readingV1, person_id INTEGER, hc_written INTEGER NOT NULL DEFAULT 0, hc_id TEXT)", personV2,
         "CREATE TABLE last_capture (id INTEGER PRIMARY KEY, taken_at INTEGER NOT NULL, weight_centi INTEGER NOT NULL)")
 
+    private val v4 = arrayOf(*v3,
+        "ALTER TABLE person ADD COLUMN goal_centi INTEGER",
+        "ALTER TABLE reading ADD COLUMN note TEXT",
+        "CREATE TABLE tag (id INTEGER PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE, hidden INTEGER NOT NULL DEFAULT 0)",
+        "CREATE TABLE reading_tag (reading_id INTEGER NOT NULL, tag_id INTEGER NOT NULL, PRIMARY KEY (reading_id, tag_id))",
+        *sevenTags.map { "INSERT INTO tag (name, name_key) VALUES ('$it', '${it.lowercase()}')" }.toTypedArray())
+
+    @Test fun upgradesV4KeepsEverything() {
+        oldDb(4, *v4,
+            "INSERT INTO person VALUES (1, 'Alex', 6630, 1, 6300)",
+            "INSERT INTO reading VALUES (7, 1000, 6765, 'id', '01 02', 1, 1, 'reading-a', 'late')",
+            "INSERT INTO reading_tag VALUES (7, 4)",
+            "INSERT INTO last_capture VALUES (1, 1000, 6765)")
+        val db = Db(context)
+        assertEquals(listOf(Reading(7, 1000, 6765, 1, true, "reading-a")), db.latest())
+        assertEquals(6300, db.me()!!.goalCenti)
+        assertEquals("id" to "01 02", db.captured()[7L])
+        assertEquals(1000L, db.lastCaughtAt())
+        assertEquals(sevenTags, db.tags().map { it.name })
+        assertEquals("late", db.details()[7L]!!.note)
+        assertEquals(listOf("Travel"), db.details()[7L]!!.tags.map { it.name })
+        assertTrue(db.naps().isEmpty())
+        assertTrue(db.clips(db.startNap(1, 0)).isEmpty())
+    }
+
     @Test fun freshInstallHasSevenTags() {
         val tags = Db(context).tags()
         assertEquals(sevenTags, tags.map { it.name })
@@ -249,7 +274,7 @@ class DbTest {
     @Test fun everyUpgradeEndsWithTheSameTables() {
         fun shape(): List<String> = Db(context).use { db ->
             val r = db.readableDatabase
-            listOf("reading", "person", "last_capture", "tag", "reading_tag").flatMap { t ->
+            listOf("reading", "person", "last_capture", "tag", "reading_tag", "nap", "snore_clip").flatMap { t ->
                 r.rawQuery("PRAGMA table_info($t)", null).use { c -> buildList { while (c.moveToNext()) add("$t ${c.getString(1)} ${c.getString(2)} ${c.getInt(3)} ${c.getString(4)} ${c.getInt(5)}") } }
             } + db.tags().map { it.name } + "version ${r.version}"
         }
@@ -258,12 +283,13 @@ class DbTest {
             1 to arrayOf("$readingV1)"),
             2 to arrayOf("$readingV1, person_id INTEGER, hc_written INTEGER NOT NULL DEFAULT 0)", personV2),
             3 to v3,
+            4 to v4,
         )) {
             context.deleteDatabase("bloblog.db")
             oldDb(old.first, *old.second)
             assertEquals("from ${old.first}", fresh, shape())
         }
-        assertTrue(fresh.contains("version 4"))
+        assertTrue(fresh.contains("version 5"))
         assertTrue(fresh.containsAll(sevenTags))
     }
 

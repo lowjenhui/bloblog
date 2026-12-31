@@ -14,7 +14,7 @@ data class Person(val id: Long, val name: String, val isMe: Boolean, val order: 
 data class Tag(val id: Long, val name: String, val hidden: Boolean)
 data class Details(val tags: List<Tag>, val note: String?)
 
-class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "bloblog.db", null, 4) {
+class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "bloblog.db", null, 5) {
     private val app = context.applicationContext
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -26,6 +26,7 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "blobl
         db.execSQL(PERSON_TABLE)
         db.execSQL(LAST_CAPTURE_TABLE)
         addGoalAndTags(db)
+        addNaps(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
@@ -39,6 +40,7 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "blobl
             db.execSQL(LAST_CAPTURE_TABLE)
         }
         if (old < 4) addGoalAndTags(db)
+        if (old < 5) addNaps(db)
     }
 
     /** Version 4. Fresh installs run it too, so they end with the same tables as upgraded ones. */
@@ -50,6 +52,20 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "blobl
         db.execSQL("CREATE TABLE reading_tag (reading_id INTEGER NOT NULL, tag_id INTEGER NOT NULL, PRIMARY KEY (reading_id, tag_id))")
         for (name in listOf("Ate out", "Late dinner", "Alcohol", "Travel", "Ill", "Exercise", "Poor sleep"))
             db.execSQL("INSERT INTO tag (name, name_key) VALUES (?, ?)", arrayOf(name, tagKey(name)))
+    }
+
+    /** Version 5, run by fresh installs too. */
+    private fun addNaps(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE nap (id INTEGER PRIMARY KEY, who INTEGER NOT NULL, started_at INTEGER NOT NULL, " +
+                "ended_at INTEGER NOT NULL, snore_ms INTEGER NOT NULL DEFAULT 0, blocked_ms INTEGER NOT NULL DEFAULT 0, " +
+                "end_reason TEXT, clips_deleted INTEGER NOT NULL DEFAULT 0, clips_skipped INTEGER NOT NULL DEFAULT 0)"
+        )
+        db.execSQL(
+            "CREATE TABLE snore_clip (id INTEGER PRIMARY KEY, nap_id INTEGER NOT NULL, at INTEGER NOT NULL, " +
+                "file TEXT NOT NULL, kind TEXT NOT NULL, score REAL NOT NULL, loudness REAL NOT NULL, " +
+                "mark INTEGER NOT NULL DEFAULT 0, who INTEGER)"
+        )
     }
 
     /** Saves [p] if it is a new weigh-in (spec rule 2). Returns the new reading id, or null if not saved. */

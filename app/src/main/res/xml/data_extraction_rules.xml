@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Weigh-ins stay out of Google cloud backup. No <device-transfer>: moving to a new phone may bring them. -->
+<!-- Nothing goes to Google cloud backup. Moving to a new phone may bring the weigh-ins, but not the snore clips. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="." />
@@ -12,4 +12,7 @@
         <exclude domain="device_database" path="." />
         <exclude domain="device_sharedpref" path="." />
     </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="snores" />
+    </device-transfer>
 </data-extraction-rules>
