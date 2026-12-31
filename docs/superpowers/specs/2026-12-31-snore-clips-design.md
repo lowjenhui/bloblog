@@ -11,6 +11,8 @@ This is step one: the owner records naps taken alone. It shows whether the phone
 
 **Not included:** telling two people apart, whole nights with two people, graphs or comparisons, sending clips off the phone, snoring in the CSV or Health Connect, any medical reading of the results.
 
+**Constraint (owner, 2026-12-31):** the project stays free, with no paid services to build or run it. That is the reason for avoiding cloud services; being offline is not a requirement in itself.
+
 **Must not happen:** the whole nap being saved; speech being saved on purpose; recording without a visible sign; a gap in listening shown as quiet sleep.
 
 ## 2. Approaches considered
@@ -22,7 +24,7 @@ This is step one: the owner records naps taken alone. It shows whether the phone
 | Save anything loud | Simplest | Fills up with traffic, doors and fans |
 
 **Sound recogniser** (builder's call): Google's YAMNet model, run with LiteRT 1.4.2. It has a `Snoring` label.
-- MediaPipe's ready-made audio library was rejected: it brings in a Google reporting library that asks for internet access. Blob-log has no internet permission and must keep it that way.
+- MediaPipe's ready-made audio library is also free, but was rejected on size: about 21 MB of 64-bit ARM code before compression, against about 4.5 MB. It also brings in a Google reporting library that asks for internet access, which this feature doesn't need.
 - The model (4.1 MB) is bundled in the app. The runtime adds about 4.5 MB before compression. The release build includes 64-bit ARM only, so it grows from about 3 MB to roughly 11 MB.
 - Checked on a computer: the model loads and runs in LiteRT. Not checked yet: how well it hears real snoring, or battery use on the phone.
 
@@ -94,7 +96,7 @@ Other sounds (8)
 
 ## 5. Privacy
 - Clips are in the app's private storage. They are left out of cloud backup already, and will also be left out of direct phone-to-phone transfer. Weigh-ins still transfer as before.
-- The app still has no internet permission.
+- This feature doesn't use the internet, so the app still doesn't ask for that permission, and the Privacy screen's "nothing leaves your phone" stays true. If a later feature needs the internet, that text changes with it.
 - The Privacy screen, README and SPEC gain: `If you record a nap, Blob-log uses the microphone and keeps short clips on this phone. Nothing is recorded unless you start it.`
 - Uninstalling deletes the clips. There is no copy elsewhere.
 
@@ -113,7 +115,7 @@ Parts, kept separate so the rules can be tested without a microphone:
 - **Snoring screen**, and the Home row.
 
 ## 7. Done when
-- Tests cover every number in section 4, both ends of each limit, the database upgrade from version 4, a nap cut off partway, and that the built app has no internet permission.
+- Tests cover every number in section 4, both ends of each limit, the database upgrade from version 4, and a nap cut off partway.
 - On the phone, a nap of at least an hour with the screen locked records to the end, with the battery drop noted.
 - At least 9 in 10 snore clips are snores, and no more than 1 of the other sounds is. If not, the 0.3 is adjusted and the nap repeated.
 - Snoring minutes look right against a separate recording of one nap, made on another device.
