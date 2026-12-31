@@ -9,6 +9,12 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.After
+import android.os.Looper
+import java.time.Duration
+import java.time.LocalDateTime
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -30,7 +36,8 @@ class HomeTest {
     private val hour = 3_600_000L
     private val day = 24 * hour
 
-    @Before fun freshDb() { Db.resetForTests(); context.deleteDatabase("bloblog.db") }
+    @Before fun freshDb() { Db.resetForTests(); context.deleteDatabase("bloblog.db"); quietService() }
+    @After fun quietService() { SnoreService.runningNap = null; SnoreService.problem = null }
 
     private fun db() = Db(context).also { if (it.people().isEmpty()) { it.addPerson("Alex", 6500, true); it.addPerson("Sam Lee", 5500, false) } }
 
@@ -368,5 +375,179 @@ class HomeTest {
         layOut(a)
         assertTrue(listTexts(a).contains("Travel"))
         assertTrue(sheet.isShowing)
+    }
+
+    private val napAt = LocalDateTime.of(2026, 12, 31, 14, 10).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    private fun nap(who: Long, at: Long = napAt, snore: Long = 14 * 60_000L, length: Long = 65 * 60_000L, end: NapEnd? = NapEnd.STOPPED): Long =
+        db().let { d -> d.startNap(who, at).also { d.updateNap(it, length, snore, 0, end) } }
+
+    private fun recording(minutes: Int): Long {
+        val id = nap(1, System.currentTimeMillis() - minutes * 60_000L - 5_000, end = null)
+        SnoreService.runningNap = id
+        return id
+    }
+
+    private fun idle(a: MainActivity, ms: Long = 1_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms)); layOut(a) }
+    private fun tapText(a: MainActivity, t: String) {
+        var v: View = texted(a, t)!!
+        while (!v.hasOnClickListeners()) v = v.parent as View
+        v.performClick()
+    }
+    private fun adapter(a: MainActivity) = a.findViewById<RecyclerView>(R.id.list).adapter as HomeAdapter
+    private fun started(): List<android.content.Intent> =
+        generateSequence { shadowOf(context as android.app.Application).nextStartedService }.toList()
+            .filter { it.component?.className == SnoreService::class.java.name }
+    private fun openedScreen(a: MainActivity) =
+        generateSequence { shadowOf(a).nextStartedActivity }.firstOrNull { it.component?.className == SnoreActivity::class.java.name }
+
+    @Test fun snoringRowOnEachPersonsTab() {
+        val d = db(); val second = d.people()[1].id
+        add(d.me()!!.id, now - hour, 6500)
+        val a = home()
+        val t = listTexts(a)
+        val at = t.indexOf("Snoring")
+        assertTrue("between the legend and History: $t", at > t.indexOfFirst { it.startsWith("\u25cf weigh-ins") } && at < t.indexOf("History"))
+        assertTrue("Record snoring" in t)
+        a.selectTab(second); layOut(a)
+        assertTrue(listTexts(a).containsAll(listOf("Snoring", "Record snoring", "No weigh-ins yet. Step on the scale.")))
+    }
+
+    @Test fun notOnCompare() {
+        db()
+        val t = listTexts(compare())
+        assertFalse("Snoring" in t)
+        assertFalse("Record snoring" in t)
+    }
+
+    @Test fun rowShowsThatPersonsLastNap() {
+        val d = db(); val me = d.me()!!.id; val second = d.people()[1].id
+        nap(me, napAt - day, snore = 3 * 60_000L)
+        nap(second, napAt, snore = 30_000)
+        val a = home()
+        assertTrue("Last nap Wed 30 Dec · 3 min" in listTexts(a))
+        a.selectTab(second); layOut(a)
+        assertTrue("Last nap Thu 31 Dec · under 1 min" in listTexts(a))
+        nap(BOTH, napAt + day, snore = 9 * 60_000L)
+        a.selectTab(second); layOut(a)
+        assertTrue("Last nap Fri 1 Jan · 9 min" in listTexts(a))
+        a.selectTab(me); layOut(a)
+        assertTrue("Last nap Fri 1 Jan · 9 min" in listTexts(a))
+    }
+
+    @Test fun snoringRowBeforeFirstNap() {
+        db()
+        assertTrue("Record a nap to hear if you snore." in listTexts(home()))
+    }
+
+    @Test fun snoringRowShowsLastNap() {
+        nap(db().me()!!.id)
+        val t = listTexts(home())
+        assertTrue("Last nap Thu 31 Dec · 14 min" in t)
+        assertFalse("Record a nap to hear if you snore." in t)
+    }
+
+    @Test fun recordButtonStarts() {
+        db()
+        val a = home()
+        tapText(a, "Record snoring")
+        assertTrue(openedScreen(a)!!.getBooleanExtra(SnoreActivity.EXTRA_START, false))
+        assertTrue(started().isEmpty())
+    }
+
+    @Test fun snoringRowOpensWithoutStarting() {
+        db()
+        val a = home()
+        tapText(a, "Snoring")
+        assertFalse(openedScreen(a)!!.getBooleanExtra(SnoreActivity.EXTRA_START, false))
+    }
+
+    @Test fun stopButtonWhileRecording() {
+        val d = db(); val second = d.people()[1].id
+        recording(23)
+        val a = home()
+        for (tab in listOf(d.me()!!.id, second)) {
+            a.selectTab(tab); layOut(a)
+            val t = listTexts(a)
+            assertTrue("$t", t.containsAll(listOf("Listening · 23 min", "Stop")))
+            assertFalse("Record snoring" in t)
+        }
+        started()
+        tapText(a, "Stop")
+        assertEquals(SnoreService.ACTION_STOP, started().single().action)
+        assertNull(openedScreen(a))
+    }
+
+    @Test fun rowFollowsTheRecording() {
+        val p = db().me()!!.id
+        addMonthOf(p, 3)
+        val a = home()
+        val adapter = adapter(a)
+        val id = recording(23) // the service starts a moment after being asked
+        idle(a)
+        assertTrue("Listening · 23 min" in listTexts(a))
+        db().updateNap(id, 23 * 60_000L, 8 * 60_000L, 0, NapEnd.LIMIT) // ends by itself
+        SnoreService.runningNap = null
+        idle(a)
+        assertTrue(listTexts(a).any { it.startsWith("Last nap ") && it.endsWith(" · 8 min") })
+        assertTrue("Record snoring" in listTexts(a))
+        assertSame("only the row is redrawn, so the list stays put", adapter, adapter(a))
+    }
+
+    @Test fun listeningMinutesMoveOn() {
+        db()
+        val id = recording(23)
+        val a = home()
+        // the minutes come from the nap's start, so moving the start back stands in for waiting
+        db().writableDatabase.execSQL("UPDATE nap SET started_at = started_at - 60000 WHERE id = $id")
+        a.selectTab(a.tab); layOut(a)
+        assertTrue("Listening · 24 min" in listTexts(a))
+        SnoreService.runningNap = null
+        idle(a)
+        SnoreService.runningNap = id
+        db().writableDatabase.execSQL("UPDATE nap SET started_at = ${System.currentTimeMillis() - 30 * 60_000L - 59_900} WHERE id = $id")
+        idle(a)
+        assertTrue("Listening · 30 min" in listTexts(a))
+        Thread.sleep(200) // the wall clock passes the next whole minute
+        idle(a)
+        assertTrue("Listening · 31 min" in listTexts(a))
+    }
+
+    @Test fun problemShownOnHomeOnce() {
+        db()
+        val a = home()
+        SnoreService.problem = Problem.TOO_SHORT
+        idle(a)
+        assertEquals("Too short to keep.", a.rows.lastMessage)
+        assertNull(SnoreService.problem)
+    }
+
+    @Test fun homeClosesInterruptedNaps() {
+        val p = db().me()!!.id
+        nap(p, napAt - day, length = 38 * 60_000L, end = null)
+        nap(p, napAt, length = 0, end = null)
+        val a = home()
+        assertEquals(listOf(NapEnd.INTERRUPTED), db().naps().map { it.end })
+        assertTrue("Last nap Wed 30 Dec · 14 min" in listTexts(a))
+    }
+
+    @Test fun snoringRowNotSwipeable() {
+        val p = db().me()!!.id
+        add(p, now - hour, 6500)
+        val a = home()
+        val row = a.findViewById<RecyclerView>(R.id.list).findViewHolderForAdapterPosition(1)!!.itemView
+        assertTrue(texts(row).any { it.text.toString() == "Snoring" })
+        assertNull(adapter(a).readingIdAt(1))
+    }
+
+    @Test @Config(qualifiers = "w360dp-h800dp", fontScale = 2f) fun snoringRowFitsLargeText() {
+        db()
+        val a = home()
+        val button = texted(a, "Record snoring")!!
+        val title = texted(a, "Snoring")!!
+        assertTrue("button under the title", button.top >= title.bottom)
+        for (v in listOf(title, button, texted(a, "Record a nap to hear if you snore.")!!))
+            assertTrue("${v.text} ${v.height} < ${v.layout.height}", v.height >= v.layout.height)
+        assertTrue(button.height >= 48 * a.resources.displayMetrics.density)
     }
 }

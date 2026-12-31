@@ -27,6 +27,7 @@ sealed interface HomeItem {
     class Graph(val pts: List<Pt>, val range: Range, val person: Person, val startCenti: Int, val nowMs: Long, val avgKg: Double?) : HomeItem
     class Compare(val range: Range, val people: List<Person>, val pts: List<List<Pt>>,
                   val series: List<List<Pair<LocalDate, Double?>>>, val fromMs: Long, val zone: ZoneId) : HomeItem
+    class Snoring(val line: String, val recording: Boolean) : HomeItem
     class HistoryHeader(val count: Int, val month: YearMonth) : HomeItem
     class Months(val months: List<YearMonth>, val selected: YearMonth) : HomeItem
     class Row(val reading: Reading, val notSent: Boolean, val last: Boolean, val details: String?) : HomeItem
@@ -69,6 +70,8 @@ class HomeAdapter(
     private val onRow: (Long) -> Unit,
     private val onScrub: (Int?) -> Unit,
     private val onMore: () -> Unit,
+    private val onSnoring: () -> Unit = {},
+    private val onSnoringButton: () -> Unit = {},
 ) : RecyclerView.Adapter<HomeAdapter.Holder>() {
     class Holder(v: View) : RecyclerView.ViewHolder(v)
 
@@ -87,6 +90,7 @@ class HomeAdapter(
         box.addView(when (val item = items[position]) {
             is HomeItem.Graph -> graph(c, item)
             is HomeItem.Compare -> compare(c, item)
+            is HomeItem.Snoring -> snoring(c, item)
             is HomeItem.HistoryHeader -> historyHeader(c, item)
             is HomeItem.Months -> months(c, item)
             is HomeItem.Row -> row(c, item.reading, item.last, whose = false, notSent = item.notSent, details = item.details)
@@ -180,6 +184,29 @@ class HomeAdapter(
         g.person.goalCenti?.let {
             addView(text(c, goalText(it, g.avgKg), 12f, R.attr.bl_textMuted).apply { setPadding(c.dp(12), c.dp(4), c.dp(12), 0) })
         }
+    }
+
+    /** `Snoring` and its button, over the last nap or the running one. A tap elsewhere opens the screen. */
+    private fun snoring(c: Context, s: HomeItem.Snoring) = vertical(c).apply {
+        setPadding(c.dp(16), 0, c.dp(16), c.dp(32))
+        c.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground)).run { foreground = getDrawable(0); recycle() }
+        setOnClickListener { onSnoring() }
+        // Large text stacks the button under its heading.
+        val large = c.resources.configuration.fontScale > 1.3f
+        addView(LinearLayout(c).apply {
+            orientation = if (large) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            if (!large) gravity = Gravity.CENTER_VERTICAL
+            addView(c.label("Snoring", 16f, R.attr.bl_text, bold = true).apply { isAccessibilityHeading = true },
+                if (large) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = c.dp(8) })
+            addView(c.pill(if (s.recording) "Stop" else "Record snoring") { onSnoringButton() }, LinearLayout.LayoutParams(-2, -2))
+        })
+        addView(LinearLayout(c).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(c.label(s.line, 14f, R.attr.bl_textMuted), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(c.label("›", 18f, R.attr.bl_textMuted).apply {
+                setPadding(c.dp(8), 0, 0, 0); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            })
+        })
     }
 
     private fun more(c: Context, n: Int) = text(c, "Show $n more ▾", 14f, R.attr.bl_textMuted).apply {

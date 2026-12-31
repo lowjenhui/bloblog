@@ -8,6 +8,8 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
@@ -41,6 +43,20 @@ class MainActivity : ComponentActivity() {
     private var shownPts = emptyList<Pt>()
     private var person: Person? = null
     internal val rows = RowActions(this) { render() }
+    private var items = mutableListOf<HomeItem>() // what the list is showing
+    // the Snoring row as last drawn: the nap recording then, its start and the minutes shown
+    private var shownRunning: Long? = null
+    private var listeningSince = 0L
+    private var shownMinutes = 0L
+    private val handler = Handler(Looper.getMainLooper())
+
+    /** The service starts and stops a moment after it is asked, and a nap can end by itself. */
+    private val poll = object : Runnable {
+        override fun run() {
+            follow()
+            handler.postDelayed(this, POLL_MS)
+        }
+    }
 
     private val hcPermission = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) {
         lifecycleScope.launch { checkHc(); render() }
@@ -128,9 +144,52 @@ class MainActivity : ComponentActivity() {
         if (ThemePrefs.get(this) != createdTheme) return recreate()
         scanState = Scanner.start(this)
         ScanKeepJob.ensure(this)
+        val db = Db.get(this)
+        db.closeInterruptedNaps(SnoreService.runningNap).forEach(ClipStore(this, db)::deleteNap)
         render()
+        poll.run()
         offerFindScale()
         lifecycleScope.launch { HealthConnect.syncPending(this@MainActivity); checkHc(); render() }
+    }
+
+    override fun onPause() {
+        handler.removeCallbacks(poll)
+        super.onPause()
+    }
+
+    private fun follow() {
+        val running = SnoreService.runningNap
+        if (running != shownRunning || (running != null && minutesListening() != shownMinutes)) redrawSnoringRow()
+        SnoreService.problem?.let {
+            SnoreService.problem = null
+            rows.toast(problemText(it), null)
+        }
+    }
+
+    private fun minutesListening() = (System.currentTimeMillis() - listeningSince).coerceAtLeast(0) / 60_000
+
+    private fun snoringItem(db: Db, p: Person): HomeItem.Snoring {
+        val naps = db.naps() // newest first
+        val running = SnoreService.runningNap
+        shownRunning = running
+        if (running != null) {
+            listeningSince = naps.firstOrNull { it.id == running }?.startedAt ?: System.currentTimeMillis()
+            shownMinutes = minutesListening()
+            return HomeItem.Snoring("Listening · ${lengthText(shownMinutes * 60_000)}", recording = true)
+        }
+        val last = naps.firstOrNull { it.who == p.id || it.who == BOTH }
+        val line = if (last == null) "Record a nap to hear if you snore."
+            else "Last nap ${dayFmt.format(Instant.ofEpochMilli(last.startedAt).atZone(zone))} · ${minText(last.snoreMs)}"
+        return HomeItem.Snoring(line, recording = false)
+    }
+
+    /** Only the row changes, so the list keeps its place and the headline whatever the graph put there. */
+    private fun redrawSnoringRow() {
+        val i = items.indexOfFirst { it is HomeItem.Snoring }
+        val p = person
+        if (i < 0 || p == null) { shownRunning = SnoreService.runningNap; return }
+        items[i] = snoringItem(Db.get(this), p)
+        findViewById<RecyclerView>(R.id.list).adapter?.notifyItemChanged(i, Unit) // a payload: no cross-fade
     }
 
     /** Opens Find your scale by itself, once: the owner exists, we're listening and no scale is paired. */
@@ -181,10 +240,11 @@ class MainActivity : ComponentActivity() {
             val pts = people.map { q -> db.readingsFor(q.id, from - 7 * 86_400_000L, now + 1).map { Pt(it.takenAt, it.weightCentiKg) }
                 .let { l -> if (l.any { it.at >= from }) l else emptyList() } }
             val series = pts.map { compareSeries(it, from, now, zone) }
-            keepScroll(list, HomeAdapter(listOf(HomeItem.Compare(range, people, pts, series, from, zone)), { range = it; render() }, {}, {}, {}, {}))
+            items = mutableListOf(HomeItem.Compare(range, people, pts, series, from, zone))
+            keepScroll(list, HomeAdapter(items, { range = it; render() }, {}, {}, {}, {}))
             return
         }
-        if (p == null) { list.adapter = null; return }
+        if (p == null) { items = mutableListOf(); list.adapter = null; return }
 
         val now = System.currentTimeMillis()
         val from = rangeStart(range, now, zone)
@@ -193,7 +253,7 @@ class MainActivity : ComponentActivity() {
         showHeadline(db, p, null)
 
         val months = db.months(p.id, zone)
-        val items = mutableListOf<HomeItem>(HomeItem.Graph(pts, range, p, db.startWeight(p.id), now, latestWeighIn(db, p)?.second))
+        items = mutableListOf(HomeItem.Graph(pts, range, p, db.startWeight(p.id), now, latestWeighIn(db, p)?.second), snoringItem(db, p))
         if (months.isEmpty()) items.add(HomeItem.Empty) else {
             val m = month?.takeIf { it in months } ?: months.last()
             val rows = db.historyMonth(p.id, m, zone)
@@ -212,7 +272,12 @@ class MainActivity : ComponentActivity() {
             onMonth = { month = it.takeIf { m -> m != months.last() }; showAllRows = false; render() },
             onRow = rows::openRowSheet,
             onScrub = { showHeadline(db, p, it) },
-            onMore = { showAllRows = true; render() }))
+            onMore = { showAllRows = true; render() },
+            onSnoring = { startActivity(Intent(this, SnoreActivity::class.java)) },
+            onSnoringButton = {
+                if (shownRunning != null) SnoreService.stop(this)
+                else startActivity(Intent(this, SnoreActivity::class.java).putExtra(SnoreActivity.EXTRA_START, true))
+            }))
     }
 
     /** A new adapter would otherwise send the list back to the top. */

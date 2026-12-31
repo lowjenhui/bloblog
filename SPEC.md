@@ -4,9 +4,11 @@ Source of truth for behaviour. PRD.md holds goals, stories and decisions.
 
 ## What it is
 
-A sideloaded Android app (Kotlin) on the owner's phone. It catches weigh-ins from the Yolanda "feelfit" bathroom scale in the background, decides whether each one is the owner's or their partner's, stores every reading in its own database, and writes the owner's weight to Health Connect. Nothing goes to the cloud. Fitbit is out of scope.
+A sideloaded Android app (Kotlin) on the owner's phone. It catches weigh-ins from the Yolanda "feelfit" bathroom scale in the background, decides whether each one is the owner's or their partner's, stores every reading in its own database, and writes the owner's weight to Health Connect. It can also record a nap, count the minutes of snoring and keep short snore clips on the phone. Nothing goes to the cloud. Fitbit is out of scope.
 
 ## Build status (v0.3.1)
+
+Snore recording from naps (2026-12-31, design `docs/superpowers/specs/2026-12-31-snore-clips-design.md`) is built and passes its tests. It has never run on a phone (docs/PHONE-TESTS.md, section F).
 
 Built since, not yet tried on a phone (docs/PHONE-TESTS.md): a goal weight per person, and tags and a note on each weigh-in. Done since v0.3.1: restoring weigh-ins from a downloaded CSV file (the download gained four columns for it), scale pairing and the Find your scale screen, a 15-minute check that keeps listening, and the Scale section in Settings with the last weigh-in caught. Still to do on the phone: that listening comes back after Bluetooth is toggled. Done in v0.3.1: blob moments (empty-range and Day stickers, a peek on the delete dialog, a cheer on a first weigh-in), a CSV download of all weigh-ins in Settings → Data, and year dividers in the History month chips. Done in v0.3: the redesigned Home (person view with trend graph and History, Compare, Settings with People and Appearance, row sheet, delete confirmation, snackbars, live updates), three themes, Just me / Two people modes, and rules 2–7 with the new rule 3. The owner is set up first; the second person is added in Settings, and their readings stay in Blob-log only. Not done: delivering the second person's data anywhere else (PRD D-11). Still to do: the on-phone checks in the design spec §10 (scrolling with the pinned headline, press-and-slide, swipe-to-delete, a live snackbar, adding Sam Lee with backfill, that Health Connect never receives the second person's data).
 
@@ -44,9 +46,24 @@ No impedance is broadcast, so this scale gives weight only (see Known gaps 1).
 6. **Deleting.** "Delete weigh-in" (after confirmation) removes the reading from the database, and from Health Connect if it was written there.
 7. **Units.** Everything is stored and shown in kg, with 2 decimal places.
 
+## Nap rules
+
+Times and limits are constants in `SnoreRules.kt`.
+
+1. **Listening.** Sound is 16 kHz mono, checked in pieces of about 1 second, each overlapping the last by half, by Google's YAMNet model (in the app, run by LiteRT on the phone). Only the latest 15 seconds are held, in memory. Quiet sound is boosted by up to 30 dB for the check only; saved clips and loudness use the sound as recorded.
+2. **A snore** is a piece with a `Snoring` score of at least 0.3 (a starting guess, not yet checked against real naps).
+3. **Snoring minutes** run from the first snore to the last in a stretch. Snores up to 10 seconds apart are in the same stretch. They keep counting when clips can't be saved.
+4. **Snore clips** are 10 seconds long and start 2 seconds before the snore. One starts at most every 30 seconds, and a nap keeps at most 60. A clip is shorter if the nap stops or the microphone is blocked first.
+5. **Other sounds:** up to 10 per nap, the loudest that are at least 10 dB above the middle loudness of the last minute and at least 10 seconds from a snore.
+6. **Speech:** a clip isn't saved if a piece in it has a `Speech` score of 0.3 or more. This can't rule out keeping some talk.
+7. **Space.** A clip is about 0.3 MB (16-bit WAV), so a nap is about 22 MB at most. All clips together stay under 200 MB; the oldest are deleted first. With under 500 MB free on the phone, no clips are saved.
+8. **Ending.** It stops on `Stop`, or by itself after 4 hours of sound. A nap under 1 minute is thrown away. A nap's length comes from the sound heard, not the phone's clock.
+9. **Interruptions.** While Android silences the microphone (a call, for example), or the sound is all zeros, the time counts as blocked, not as quiet. The nap is saved every minute. If Android or a flat battery ends it, what was last saved is kept, and the nap says `Stopped early at 14:48`. It never restarts by itself.
+10. **Whose.** A nap is one person's, or both people's. Only a person chooses this. In Just me every new nap is the owner's.
+
 ## Data
 
-Database version 4. Upgrading from an earlier version keeps everything that's there.
+Database version 5. Upgrading from an earlier version keeps everything that's there.
 - `person(id, name, startWeightKg, isMe, goal_centi nullable)`: one or two rows. Exactly one has `isMe = true`. A person's order (and so their colour) comes from the order they were added; the first is the owner.
 - `reading(id, takenAt, weightKg, rawHex, personId nullable, writtenToHealthConnect, hcId nullable, note nullable)`. The app reads `writtenToHealthConnect` as `Reading.written`. `hcId` is the Health Connect `clientRecordId`; null on rows from before version 3, meaning `reading-<id>`; empty on a restored row that was sent under an unknown ID.
 - `tag(id, name, name_key, hidden)`: `name_key` is the name in lower case, so names are unique ignoring case (not only ASCII). Seven to start with, in this order: `Ate out`, `Late dinner`, `Alcohol`, `Travel`, `Ill`, `Exercise`, `Poor sleep`. A tag removed from the list is `hidden`. The list is shared by both people.
@@ -54,8 +71,12 @@ Database version 4. Upgrading from an earlier version keeps everything that's th
 - Tags, notes and goals never go to Health Connect.
 - `lastCapture(takenAt, weightKg)`: one row, the last weigh-in saved (rule 2). Deleting a reading leaves it, and a restore doesn't touch it.
 - `SharedPreferences` `"settings"`: `"theme"` (Colourful, Calm or Dark; default Colourful), `"match_phone"` (default off), `"light_theme"` (Colourful or Calm, used while Match phone is on; default Colourful), `"people_mode"` (Just me or Two people), `"scale_id"` (the paired scale, 12 hex digits), `"scale_autopair_done"` and `"find_scale_shown"`.
+- `nap(id, who, started_at, ended_at, snore_ms, blocked_ms, end_reason nullable, clips_deleted, clips_skipped)`: `who` is a person's id, or 0 for both. `end_reason` is empty while recording, then `STOPPED`, `LIMIT` or `INTERRUPTED`. `clips_deleted` counts clips removed to stay under 200 MB, and `clips_skipped` clips not saved because the phone was nearly full.
+- `snore_clip(id, nap_id, at, file, kind, score, loudness, mark, who nullable)`: `kind` is `SNORE` or `OTHER`, `mark` is 1 if marked as the wrong kind, `who` is empty until labelled.
+- Clips are WAV files in the app's private storage, under `files/snores/<nap id>/`. Naps and clips aren't in the CSV or Health Connect.
 - Month chips, counts, 7-day averages and Compare values are computed from `reading` and `person`.
 - Privacy: weigh-ins are left out of Google cloud backup. Moving to a new phone by direct transfer may bring them along.
+- Snore clips are left out of both cloud backup and direct transfer. The nap records are in the database, so a direct transfer may bring those, without their sound. Uninstalling deletes the clips; there is no other copy.
 
 ## Screens and messages (exact text)
 
@@ -83,9 +104,10 @@ Top to bottom, scrolling as one page:
 4. **Range pills:** `Day` `Week` `Month` `3M` `Year`. Default `Month`. The choice is remembered per app session (not saved).
 5. **Graph** (Graph rules below), then the legend: `● weigh-ins  ━ 7-day average · press and slide: the number above follows your finger`. On Day: `● weigh-ins · press and slide: the number above follows your finger`.
    - For a person with a goal, one line under the legend (12, muted), on every range: `Goal 63.00 kg · average 2.58 kg above`, `… · average 0.40 kg below`, or `… · average at goal` within 0.05 kg. With no weigh-ins, only `Goal 63.00 kg`. The average is the headline's 7-day average, and it doesn't change while sliding.
-6. **History:** the title `History`, with the count on the right, e.g. `19 weigh-ins in Nov` (`1 weigh-in in Nov` for one).
-7. **Month chips:** months that have weigh-ins for this person, or unassigned ones. Newest on the right and scrolled into view on open. Chips show the month only (`Aug`). Before each year's group of chips is a year label (`2026`), and a hairline divider separates one year from the next. Default: the newest month, and History moves on when a newer one starts unless an older month was picked.
-8. **Rows** for the selected month, newest first:
+6. **Snoring row** (see Snoring below).
+7. **History:** the title `History`, with the count on the right, e.g. `19 weigh-ins in Nov` (`1 weigh-in in Nov` for one).
+8. **Month chips:** months that have weigh-ins for this person, or unassigned ones. Newest on the right and scrolled into view on open. Chips show the month only (`Aug`). Before each year's group of chips is a year label (`2026`), and a hairline divider separates one year from the next. Default: the newest month, and History moves on when a newer one starts unless an older month was picked.
+9. **Rows** for the selected month, newest first:
    - Assigned row: `Wed 25 Nov · 07:15`, with `65.70 kg` on the right. The owner's rows not yet in Health Connect add `· not sent yet` in `warn-text`.
    - An assigned row with tags or a note has a second line (12, muted), one line with `…` if too long: the tags in list order, then the note, joined with ` · `, e.g. `Ate out · Late dinner · birthday at Mum's`.
    - Unassigned row (shown on every tab, in its month): a full-bleed `notice` background with square corners, the question sticker, `Mon 23 Nov · 09:12`, and `81.20 kg · Whose?`.
@@ -223,6 +245,36 @@ A single non-cancelable dialog for the phone owner, with the wave sticker, follo
 - **Empty range:** no line, the axis, and the search sticker above the text `No weigh-ins in this range`, centred. On Day, the run sticker above `No weigh-ins yet today` instead.
 - **Accessibility:** content description, e.g. `Weight trend, month. 19 weigh-ins from 65.0 to 66.8 kg. 7-day average now 65.58 kg.` For a person with a goal it ends with `Goal 63.00 kg.` Tappable elements are at least 48 dp.
 
+### Snoring
+
+**Home row**, on each person's tab (not Compare), between the graph's legend (and goal line) and History:
+- `Snoring` with the button `Record snoring`. Large text puts the button under the title.
+- Under them, with `›`: `Last nap Thu 31 Dec · 14 min` (that person's newest nap, or one with both; the minutes are snoring minutes). With none: `Record a nap to hear if you snore.`
+- While recording, on every person's tab: the button is `Stop` and the line `Listening · 23 min` (time since the start).
+- `Record snoring` opens the Snoring screen and starts. The rest of the row opens it without starting. The row follows the recording while Home is open, and Home closes interrupted naps each time it comes to the front.
+
+**Starting**
+- Without the microphone permission: a dialog, `Blob-log listens for snores while you nap. It keeps short clips on this phone and throws the rest away. Make sure anyone napping with you is happy with that.`, with `Cancel` / `Continue`, then Android's prompt. If refused: `Blob-log can't listen without the microphone.` with `Cancel` / `Open settings` (the app's system settings).
+- In Two people: a dialog `Who's napping?` with each name, `Both of us` and `Cancel`. Recording starts on the choice. Just me doesn't ask.
+
+**Snoring screen**, titled `Snoring`, with `←`
+- Not recording: the button `Record snoring`.
+- Recording: `Listening for snores` with `Stop`, then `23 min · 6 min snoring`, then `Leave your phone near the bed, plugged in.`
+- Then the naps, newest first: `Thu 31 Dec · 14:10 · 1 h 05 min`, then `Alex · Snoring 14 min` (no name in Just me), and, if it applies, `Stopped early at 14:48` or `Stopped after 4 hours.` With none: `Record a nap to hear if you snore.`
+- Snoring time is in whole minutes, rounded down: `0 min`, `under 1 min`, `14 min`.
+
+**One nap** (tap it)
+- `←` and the date and start time. In Two people, the name (or `Both of us`) with `Change`, which opens `Who's napping?`.
+- `Snoring 14 min`, then whichever apply: `Stopped early at 14:48`, `Stopped after 4 hours.`, `Microphone was blocked for 12 min`, `Clips were deleted to save space.`, `Not enough space to save clips.`, `No snores heard.`
+- `Snores (26)` and `Other sounds (8)`, each shown only if it has clips. Each clip is `▶ 14:22` (`■` while playing; the loudest snore adds `loudest`) with `Not a snore` or `That was a snore`. A mark can be tapped again to undo it. It moves nothing and changes no minutes. Headings add `· 2 marked wrong`.
+- In a nap with both (Two people only), each snore clip also has chips: each name and `Both`. Tapping the chosen one clears it. The heading adds `· 8 labelled`.
+- One clip plays at a time; quiet ones are boosted. A missing file says `This clip isn't on this phone.`
+- `🗑 Delete nap` (not while recording) asks `Delete this nap?`, `Its clips are deleted too. This can't be undone.`, `Cancel` / `Delete`.
+
+**Messages**, on the Snoring screen or Home: `Too short to keep.` (a nap under 1 minute) and `Couldn't use the microphone. Try again.`
+
+**Notification** while recording: `Listening for snores`, with `Stop`, in a quiet channel called `Snoring`. Tapping it opens the Snoring screen. If notifications are off, recording still works and is stopped in the app. Android also shows its microphone dot.
+
 ### Other screens
 
 **Find your scale** (its own screen)
@@ -240,7 +292,8 @@ A single non-cancelable dialog for the phone owner, with the wave sticker, follo
 - Health Connect (weight, write): `Your weight is saved to Health Connect.`
 - v0.3 shows no reason text before the Notifications and Health Connect prompts. The Health Connect notice on Home serves as its reason.
 - If Health Connect isn't available: `Health Connect isn't available on this phone.`, with no button.
-- Privacy screen (opened from Health Connect's permission page): `Blob-log saves your weight from your scale to Health Connect. It doesn't read any Health Connect data, and nothing leaves your phone.`
+- Privacy screen (opened from Health Connect's permission page): `Blob-log saves your weight from your scale to Health Connect. It doesn't read any Health Connect data, and nothing leaves your phone. If you record a nap, Blob-log uses the microphone and keeps short clips on this phone. Nothing is recorded unless you start it.`
+- Snoring: microphone (`RECORD_AUDIO`, asked at the first recording). `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MICROPHONE` and `WAKE_LOCK` need no prompt. The app has no internet permission.
 - If a write fails, or the permission arrives later, unsent readings of the owner are retried each time the app opens.
 
 **Notification** (unassigned reading only)
@@ -260,3 +313,8 @@ A single non-cancelable dialog for the phone owner, with the wave sticker, follo
 8. **Android 12+ only** (minSdk 31). Is the owner's phone on Android 12 or later?
 9. **Cold-start flash (Dark):** on Android 13+ the system remembers the chosen theme for the starting window. On Android 12 (API 31–32) a Dark or Match phone user sees a white starting window for a moment on a cold start.
 10. **Restore:** names, weights, times, tags and notes come back; goals and settings (theme, mode, paired scale) don't. A file without `taken_at` is read in the phone's current time zone, so restoring it in another zone can double weigh-ins that are already here. A file saved again by a spreadsheet is rejected if it changed the date, time or `taken_at` format. That a resent ID replaces the old Health Connect record is untested on the phone.
+11. **Snore recording** has never run on a phone. Battery use, snoring heard across a room, and recording with the screen locked are unchecked.
+12. **Noise:** a fan or air conditioning makes the snoring minutes too low.
+13. **Breathing:** heavy breathing may count as snoring.
+14. **Orphaned clip:** if the app is killed while saving a clip, its file can be left behind until that nap is deleted.
+15. **Naps after a reinstall:** naps and clips aren't in the CSV, so they don't come back.

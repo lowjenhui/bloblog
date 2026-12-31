@@ -1,6 +1,7 @@
 package app.bloblog
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
@@ -27,7 +28,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private const val WHY_MICROPHONE = "Blob-log listens for snores while you nap. It keeps short clips on this phone and throws the rest away. Make sure anyone napping with you is happy with that."
-private const val POLL_MS = 250L
+internal const val POLL_MS = 250L
 private const val REFRESH_MS = 5_000L
 
 /** Snoring time: whole minutes, rounded down. */
@@ -51,17 +52,22 @@ internal fun endText(nap: Nap): String? = when (nap.end) {
     NapEnd.STOPPED, null -> null
 }
 
+internal fun problemText(p: Problem) = when (p) {
+    Problem.TOO_SHORT -> "Too short to keep."
+    Problem.NO_MICROPHONE -> "Couldn't use the microphone. Try again."
+}
+
 /** Null for a person who is no longer there. */
 internal fun whoText(who: Long, people: List<Person>): String? =
     if (who == BOTH) "Both of us" else people.firstOrNull { it.id == who }?.name
 
-internal fun ComponentActivity.label(s: String, size: Float, attr: Int, bold: Boolean = false) = TextView(this).apply {
+internal fun Context.label(s: String, size: Float, attr: Int, bold: Boolean = false) = TextView(this).apply {
     text = s; textSize = size; setTextColor(token(attr))
     if (bold) setTypeface(typeface, Typeface.BOLD)
 }
 
 /** A filled pill: 48 dp to tap, drawn 40. Minimum sizes, so large text isn't clipped. */
-internal fun ComponentActivity.pill(s: String, onClick: () -> Unit) = label(s, 14f, R.attr.bl_onSelect).apply {
+internal fun Context.pill(s: String, onClick: () -> Unit) = label(s, 14f, R.attr.bl_onSelect).apply {
     gravity = Gravity.CENTER; minHeight = dp(48); minWidth = dp(48); setPadding(dp(16), dp(8), dp(16), dp(8))
     fill(R.attr.bl_select, 20, inset = true)
     setOnClickListener { onClick() }
@@ -188,10 +194,7 @@ class SnoreActivity : ComponentActivity() {
         if (running != shownRunning || (running != null && SystemClock.elapsedRealtime() - renderedAt >= REFRESH_MS)) render()
         if (problem != null) {
             SnoreService.problem = null
-            rows.toast(when (problem) {
-                Problem.TOO_SHORT -> "Too short to keep."
-                Problem.NO_MICROPHONE -> "Couldn't use the microphone. Try again."
-            }, null)
+            rows.toast(problemText(problem), null)
         }
     }
 

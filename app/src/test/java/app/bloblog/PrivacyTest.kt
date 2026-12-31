@@ -44,4 +44,13 @@ class PrivacyTest {
         val pad = (16 * a.resources.displayMetrics.density).toInt()
         assertEquals(listOf(pad, pad, pad, pad), listOf(text.paddingLeft, text.paddingTop, text.paddingRight, text.paddingBottom))
     }
+
+    @Test fun privacyTextCoversMicrophone() {
+        val a = Robolectric.buildActivity(PrivacyActivity::class.java).setup().get()
+        val text = (a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ScrollView).getChildAt(0) as TextView
+        assertEquals(
+            "Blob-log saves your weight from your scale to Health Connect. It doesn't read any Health Connect data, and nothing leaves your phone." +
+                " If you record a nap, Blob-log uses the microphone and keeps short clips on this phone. Nothing is recorded unless you start it.",
+            text.text.toString())
+    }
 }

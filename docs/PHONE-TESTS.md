@@ -34,4 +34,21 @@ Everything here passes its automatic tests but hasn't been tried on a real phone
 - [ ] Press and hold a tag: it asks to remove it. With TalkBack, a tag says when it's on, and offers `Remove from list`.
 - [ ] With a goal near your weight, the dashed line and `goal` are readable in Colourful, Calm and Dark.
 
+## F. Snore recording
+
+Built after the list above, and never run on a phone. Build from the branch that has it. It upgrades the database (version 5), so download a CSV first: an older version can't open it afterwards.
+
+- [ ] After installing, all weigh-ins, people, tags and the theme are still there.
+- [ ] The first `Record snoring` shows the explanation, then Android's microphone prompt. After refusing, `Open settings` opens the app's settings.
+- [ ] A nap of at least an hour with the screen locked records to the end. Note the battery drop.
+- [ ] At least 9 in 10 snore clips are snores, and no more than 1 of the other sounds is. If not, adjust the 0.3 score and repeat.
+- [ ] Snoring minutes look right against a separate recording of one nap, made on another device.
+- [ ] One nap with the fan or air conditioning on, and one without. Compare.
+- [ ] A call during a nap: the nap says how long the microphone was blocked, and carries on.
+- [ ] `Stop` from the notification ends the nap and saves it.
+- [ ] Force-stop during a nap, then reopen: it reads `Stopped early at …`.
+- [ ] A normal weigh-in is still caught while recording.
+- [ ] Clips play and are loud enough to hear.
+- [ ] The Home row changes to `Stop` and back without reopening the app.
+
 If something fails, note what the screen said, and run `adb logcat -s Bloblog` if a computer is at hand.

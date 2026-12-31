@@ -77,7 +77,7 @@ Selected chips and pills are **not bold**: the fill alone marks the selection.
 | Between stacked blocks (top strip → person chips; title → intro → list → button → note) | 12–16 (strip → chips is 16) |
 | Around the headline | 24 above (from the chips), 16 below (to the range pills) |
 | Between a label and its control (pills → graph, History → month chips → list) | 8 |
-| Between sections (graph legend → History) | 32 |
+| Between sections (graph legend → Snoring row → History, 32 above the row and 32 below) | 32 |
 | Graph and legend inset from the screen edge, inside the 16 edge | 12 left and right (the pills stay full width) |
 | Row padding, one-line rows (History) | 12 top and bottom |
 | Row padding, multi-line rows (People) | 16 top and bottom |
@@ -104,6 +104,8 @@ Intentional exceptions: the "Whose?" row sits **−1** above its slot so it cove
 - **Top notice strip:** above the person chips, flush with the top and side edges of the screen, square corners, `notice` background, 8 top/bottom and 16 side padding, a sticker at 28, one line of 14 text, and `›` in `warn-text`. One notice at a time (priority in the design doc). It's used for "Whose?" and for Bluetooth and Health Connect problems, each with its own sticker. No border, no rounding: it sits outside the content, so it never reads as another pill.
 - **Lists:** row text is inset 16 from the screen edge, and so are the dividers, on both sides. A `divider` goes under each row **except the last** (History, People, the bottom sheet). A highlighted row (a "Whose?" weigh-in) has a full-bleed `notice` background, edge to edge, with square corners. It sits 1 higher so it covers the divider above it, and its text stays at 16.
 - **Show more row:** under the 5th History row, a plain text row: 14 `text-muted` `Show N more ▾`, inset 16 like the row text, 48 tall, no fill and no divider. It is a low-emphasis action, so it must not look like a chip. One tap shows the whole month.
+- **Snoring row** (Home): a 16 bold title with a filled pill (`select` / `on-select`) on the right, over a 14 `text-muted` line ending in `›`. 16 side padding. Large text puts the pill under the title. The whole row is tappable.
+- **Nap clips:** plain rows with dividers: `▶` and the time, then a chip for the mark. In a nap with both, chips for who sit under the row. Large text puts the mark under the time.
 - **Toast:** a `text`-coloured background with white text, 16 radius, and the scale-blob sticker at 36.
 - **Dialogs:** 24 radius and 24 padding. Like bottom sheets, they are plain white in Colourful and Calm, so `surface-grey` chips show on them. The confirm button is a filled pill. The Delete button uses `danger`. "Delete weigh-in" in the row sheet is plain `text` with the bin icon, so it isn't mistaken for the second person's pink.
 

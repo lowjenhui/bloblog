@@ -16,6 +16,7 @@ Step on the scale and the weight lands in Health Connect. You don't even have to
 - Three themes: Colourful, Calm and Dark
 - Only the owner's readings are written to Health Connect. Anything that isn't close, such as a guest or a bag, is held back and the app asks "Whose weigh-in?"
 - Download all weigh-ins as a CSV file from Settings → Data, and restore them from it
+- Snore recording from naps: counts snoring minutes and keeps short clips to play back, labelled with who was napping. New, and **not yet tried on a phone**
 
 Body fat isn't supported: this scale doesn't broadcast impedance (see `SPEC.md`, known gap 1).
 
@@ -62,20 +63,22 @@ echo "sdk.dir=/opt/homebrew/share/android-commandlinetools" > local.properties
 ./gradlew :app:testDebugUnitTest :app:assembleRelease
 ```
 
-This writes a small (~3 MB) shrunk APK to `app/build/outputs/apk/release/app-release.apk`. It's signed with **your own machine's debug key**, so it installs on your phone but isn't meant for publishing.
+This writes a shrunk APK of about 12 MB (most of it the snore recogniser) to `app/build/outputs/apk/release/app-release.apk`. It's signed with **your own machine's debug key**, so it installs on your phone but isn't meant for publishing.
 
 ### Install it on the phone
 
 - **USB or wireless debugging:** `adb install -r app/build/outputs/apk/release/app-release.apk`
 - **No cable:** copy the APK to the phone (e.g. via Google Drive), open it, and allow "install unknown apps" when asked.
 
-On first launch the app asks for your name and current weight, then for Bluetooth, notification and Health Connect permissions. Step on the scale and the weigh-in appears.
+On first launch the app asks for your name and current weight, then for Bluetooth, notification and Health Connect permissions. Step on the scale and the weigh-in appears. The microphone is only asked for when you first record a nap.
 
 **Keep your data safe:** updates must be signed with the same key as the installed app. If you rebuild on another computer, Android will refuse the update and you'd have to uninstall, which deletes your weigh-ins. Cloud backup is off, so keep a copy yourself:
 
 1. **Download:** Settings → Data → `Download weigh-ins (CSV)`, and save it somewhere outside the app, such as Google Drive.
 2. **Reinstall**, and enter your name (spelled as before) and weight when asked.
 3. **Restore:** Settings → Data → `Restore weigh-ins (CSV)` and pick the file. Weigh-ins already there are skipped. Don't edit and re-save the file in a spreadsheet first: it may change the formats and be rejected.
+
+The file holds weigh-ins only. Naps and snore clips are lost when you uninstall.
 
 ## Is my scale supported?
 
@@ -97,14 +100,17 @@ If it prints `mfr 0xffff: aa bb …` lines with a sensible weight, the app shoul
 
 Readings stay on the phone: in the app's database, and in Health Connect for the owner. The app reads nothing from Health Connect and makes no network calls. It doesn't request internet permission. Weigh-ins are left out of Google cloud backup; moving to a new phone by direct transfer may bring them along.
 
+If you record a nap, Blob-log uses the microphone and keeps short clips on this phone. Nothing is recorded unless you start it. Clips are left out of cloud backup and direct transfer. Ask anyone napping with you first.
+
 ## Credits
 
 - The scale's broadcast format follows the QN/Yolanda scale support in [openScale](https://github.com/oliexdev/openScale), an open-source scale app that reverse-engineered these scales. Blob-log's parser was written independently from a capture of a real scale and shares no code with openScale.
+- Snores are recognised by Google's [YAMNet](https://github.com/tensorflow/models/tree/master/research/audioset/yamnet) model, run with [LiteRT](https://github.com/google-ai-edge/LiteRT). Both are Apache 2.0.
 - Built with [Claude Code](https://claude.com/claude-code). The plans the code was built from are in [docs/plans/](docs/plans/).
 
 ## Disclaimer
 
-Blob-log is a personal hobby project. It isn't affiliated with or endorsed by Yolanda, feelfit, Google, Fitbit or Apple. It isn't a medical device: don't use it for medical decisions. Only tested with one Yolanda scale and one phone.
+Blob-log is a personal hobby project. It isn't affiliated with or endorsed by Yolanda, feelfit, Google, Fitbit or Apple. It isn't a medical device: don't use it for medical decisions, including anything about snoring or sleep. Only tested with one Yolanda scale and one phone.
 
 ## License
 
