@@ -178,8 +178,8 @@ class MainActivity : ComponentActivity() {
             return HomeItem.Snoring("Listening · ${lengthText(shownMinutes * 60_000)}", recording = true)
         }
         val last = naps.firstOrNull { it.who == p.id || it.who == BOTH }
-        val line = if (last == null) "Record a nap to hear if you snore."
-            else "Last nap ${dayFmt.format(Instant.ofEpochMilli(last.startedAt).atZone(zone))} · ${minText(last.snoreMs)}"
+        val line = if (last == null) "Record a nap or a night to hear if you snore."
+            else "Last recorded ${dayFmt.format(Instant.ofEpochMilli(last.startedAt).atZone(zone))} · ${minText(last.snoreMs)}"
         return HomeItem.Snoring(line, recording = false)
     }
 

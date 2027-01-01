@@ -27,12 +27,12 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private const val WHY_MICROPHONE = "Blob-log listens for snores while you nap. It keeps short clips on this phone and throws the rest away. Make sure anyone napping with you is happy with that."
+private const val WHY_MICROPHONE = "Blob-log listens for snores while you sleep. It keeps short clips on this phone and throws the rest away. Make sure anyone sleeping near you is happy with that."
 internal const val POLL_MS = 250L
 private const val REFRESH_MS = 5_000L
 
-/** Snoring time: whole minutes, rounded down. */
-fun minText(ms: Long): String = if (ms in 1_000 until 60_000) "under 1 min" else "${ms / 60_000} min"
+/** Snoring time: whole minutes, rounded down, and from an hour up like [lengthText]. */
+fun minText(ms: Long): String = if (ms in 1_000 until 60_000) "under 1 min" else lengthText(ms)
 
 /** A nap's length. */
 fun lengthText(ms: Long): String {
@@ -48,7 +48,7 @@ internal fun clockText(ms: Long): String = clockFmt.format(Instant.ofEpochMilli(
 /** How the nap ended, if that needs saying. */
 internal fun endText(nap: Nap): String? = when (nap.end) {
     NapEnd.INTERRUPTED -> "Stopped early at ${clockText(nap.endedAt)}"
-    NapEnd.LIMIT -> "Stopped after 4 hours."
+    NapEnd.LIMIT -> "Stopped after 12 hours."
     NapEnd.STOPPED, null -> null
 }
 
@@ -98,7 +98,7 @@ internal fun ComponentActivity.titleBar(title: String) = LinearLayout(this).appl
         LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
 }
 
-/** `Who's napping?`, with [current] shown as chosen. */
+/** `Who's sleeping?`, with [current] shown as chosen. */
 internal fun ComponentActivity.whoDialog(people: List<Person>, current: Long?, onPick: (Long) -> Unit): AlertDialog {
     lateinit var dialog: AlertDialog
     val chips = ChipGroup(this).apply { chipSpacingHorizontal = dp(8); chipSpacingVertical = 0 }
@@ -107,7 +107,7 @@ internal fun ComponentActivity.whoDialog(people: List<Person>, current: Long?, o
     }
     val form = ScrollView(this).apply { setPadding(dp(24), dp(16), dp(24), 0); addView(chips) }
     dialog = MaterialAlertDialogBuilder(this)
-        .setTitle("Who's napping?")
+        .setTitle("Who's sleeping?")
         .setView(form)
         .setNegativeButton("Cancel", null)
         .show()
@@ -290,7 +290,7 @@ class SnoreActivity : ComponentActivity() {
         if (wanted == shownList) return
         shownList = wanted
         list.removeAllViews()
-        if (wanted.isEmpty()) list.addView(label("Record a nap to hear if you snore.", 14f, R.attr.bl_textMuted))
+        if (wanted.isEmpty()) list.addView(label("Record a nap or a night to hear if you snore.", 14f, R.attr.bl_textMuted))
         wanted.forEachIndexed { i, row ->
             list.addView(napRow(row))
             if (i < wanted.lastIndex) list.addView(View(this).apply { fill(R.attr.bl_divider) }, LinearLayout.LayoutParams(-1, dp(1)))

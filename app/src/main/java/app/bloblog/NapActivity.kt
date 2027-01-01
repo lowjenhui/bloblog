@@ -14,7 +14,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 /**
  * One nap: whose it is, its minutes and its clips.
- * A plain ScrollView is enough for at most 70 clips, and marking or labelling changes views in place,
+ * A plain ScrollView is enough for at most 130 clips, and marking or labelling changes views in place,
  * so the scroll position stays.
  */
 class NapActivity : ComponentActivity() {
@@ -83,7 +83,7 @@ class NapActivity : ComponentActivity() {
         section(ClipKind.SNORE, db)
         section(ClipKind.OTHER, db)
 
-        if (nap.id != SnoreService.runningNap) col.addView(label("🗑 Delete nap", 14f, R.attr.bl_text).apply {
+        if (nap.id != SnoreService.runningNap) col.addView(label("🗑 Delete recording", 14f, R.attr.bl_text).apply {
             gravity = Gravity.CENTER_VERTICAL; minHeight = dp(48)
             setOnClickListener { confirmDelete() }
         }, top(24))
@@ -187,7 +187,7 @@ class NapActivity : ComponentActivity() {
     private fun confirmDelete() {
         if (dialog?.isShowing == true) return
         dialog = MaterialAlertDialogBuilder(this)
-            .setTitle("Delete this nap?")
+            .setTitle("Delete this recording?")
             .setMessage("Its clips are deleted too. This can't be undone.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Delete") { _, _ ->

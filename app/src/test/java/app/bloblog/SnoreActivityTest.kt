@@ -104,11 +104,23 @@ class SnoreActivityTest {
         assertEquals("1 h 05 min", lengthText(65 * 60_000L))
     }
 
+    @Test fun snoringOverAnHour() {
+        assertEquals("59 min", minText(59 * 60_000L + 59_999))
+        assertEquals("1 h 00 min", minText(60 * 60_000L))
+        assertEquals("1 h 35 min", minText(95 * 60_000L + 59_000))
+        nap(length = 8 * 60 * 60_000L, snore = 95 * 60_000L)
+        val c = open()
+        assertTrue("Snoring 1 h 35 min" in c.texts())
+        SnoreService.runningNap = nap(start = System.currentTimeMillis() - 2 * 60 * 60_000 - 5_000, length = 0, snore = 65 * 60_000L, end = null)
+        idle(500)
+        assertTrue("2 h 00 min · 1 h 05 min snoring" in c.texts())
+    }
+
     @Test fun startAsksThenRecords() {
         shadowOf(app).denyPermissions(Manifest.permission.RECORD_AUDIO)
         val c = open()
         c.tap("Record snoring")
-        assertTrue("Blob-log listens for snores while you nap. It keeps short clips on this phone and throws the rest away. Make sure anyone napping with you is happy with that." in dialogTexts())
+        assertTrue("Blob-log listens for snores while you sleep. It keeps short clips on this phone and throws the rest away. Make sure anyone sleeping near you is happy with that." in dialogTexts())
         assertNull(shadowOf(c.get()).lastRequestedPermission)
         c.tap("Record snoring") // a second tap adds no second dialog
         assertEquals(1, showing().size)
@@ -140,7 +152,7 @@ class SnoreActivityTest {
         c.tap("Record snoring")
         assertEquals(1, showing().size)
         val texts = dialogTexts()
-        assertTrue(texts.containsAll(listOf("Who's napping?", "Alex", "Sam Lee", "Both of us", "Cancel")))
+        assertTrue(texts.containsAll(listOf("Who's sleeping?", "Alex", "Sam Lee", "Both of us", "Cancel")))
         assertTrue(started().isEmpty())
         dialogTap("Sam Lee")
         assertEquals(listOf(db.people()[1].id), whoStarted())
@@ -224,7 +236,7 @@ class SnoreActivityTest {
     }
 
     @Test fun noNaps() {
-        assertTrue("Record a nap to hear if you snore." in open().texts())
+        assertTrue("Record a nap or a night to hear if you snore." in open().texts())
     }
 
     @Test fun napsNewestFirst() {
@@ -263,7 +275,7 @@ class SnoreActivityTest {
 
     @Test fun limitIsSaid() {
         nap(end = NapEnd.LIMIT)
-        assertTrue("Stopped after 4 hours." in open().texts())
+        assertTrue("Stopped after 12 hours." in open().texts())
     }
 
     @Test fun recordingNapIsLeftOpen() {

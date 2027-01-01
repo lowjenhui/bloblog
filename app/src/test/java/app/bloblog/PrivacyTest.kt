@@ -50,7 +50,7 @@ class PrivacyTest {
         val text = (a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ScrollView).getChildAt(0) as TextView
         assertEquals(
             "Blob-log saves your weight from your scale to Health Connect. It doesn't read any Health Connect data, and nothing leaves your phone." +
-                " If you record a nap, Blob-log uses the microphone and keeps short clips on this phone. Nothing is recorded unless you start it.",
+                " If you record your sleep, Blob-log uses the microphone and keeps short clips on this phone. Nothing is recorded unless you start it.",
             text.text.toString())
     }
 }

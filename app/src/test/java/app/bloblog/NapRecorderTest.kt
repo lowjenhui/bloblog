@@ -125,6 +125,23 @@ class NapRecorderTest {
         assertEquals(listOf(clips[0].first), removed)
     }
 
+    @Test fun thinnedClipsAreRemoved() {
+        val saved = mutableListOf<ClipSpec>()
+        var scored = 0
+        // its own recogniser and sink: an hour of the shared ones' sound won't fit in memory
+        val long = NapRecorder(
+            { Scores(if (scored++ % 62 == 10 && scored <= 10 + 121 * 62) 1f else 0f, 0f) }, // just over 30 s apart
+            object : ClipSink {
+                override fun save(spec: ClipSpec, pcm: ShortArray) { saved.add(spec) }
+                override fun remove(spec: ClipSpec) { removed.add(spec) }
+            },
+        )
+        val sound = ShortArray(7_800) { 1000 }
+        repeat(10 + 120 * 62 + 30) { long.hop(sound, false) }
+        assertEquals(121, saved.size)
+        assertEquals(List(60) { saved[2 * it + 1] }, removed)
+    }
+
     @Test fun loudnessIsInDecibelsFullScale() {
         snoreAt = setOf(0)
         hops(30) { if (it % 2 == 0) 16_384 else -16_384 }

@@ -98,7 +98,7 @@ class NapActivityTest {
         clip(id, 12); clip(id, 13); clip(id, 30, ClipKind.OTHER)
         val c = open(id)
         val texts = c.texts()
-        assertTrue(texts.containsAll(listOf("Snoring 14 min", "Snores (2)", "Other sounds (1)", "🗑 Delete nap")))
+        assertTrue(texts.containsAll(listOf("Snoring 14 min", "Snores (2)", "Other sounds (1)", "🗑 Delete recording")))
         assertEquals(2, c.buttons("Not a snore").size)
         assertEquals(1, c.buttons("That was a snore").size)
         c.clipRow("Play 14:23"); c.clipRow("Play 14:40")
@@ -221,7 +221,7 @@ class NapActivityTest {
 
     @Test fun howItEnded() {
         assertTrue("Stopped early at 15:15" in open(nap(end = NapEnd.INTERRUPTED)).texts())
-        assertTrue("Stopped after 4 hours." in open(nap(end = NapEnd.LIMIT)).texts())
+        assertTrue("Stopped after 12 hours." in open(nap(end = NapEnd.LIMIT)).texts())
     }
 
     @Test fun noSnoresText() {
@@ -251,13 +251,13 @@ class NapActivityTest {
         clip(id, 12)
         val c = open(id)
         c.play("Play 14:22, loudest")
-        c.tap("🗑 Delete nap")
+        c.tap("🗑 Delete recording")
         val texts = dialogViews().map { it.text.toString() }
-        assertTrue(texts.containsAll(listOf("Delete this nap?", "Its clips are deleted too. This can't be undone.", "Cancel", "Delete")))
+        assertTrue(texts.containsAll(listOf("Delete this recording?", "Its clips are deleted too. This can't be undone.", "Cancel", "Delete")))
         dialogTap("Cancel")
         assertEquals(1, db.naps().size)
         assertFalse(c.get().isFinishing)
-        c.tap("🗑 Delete nap"); dialogTap("Delete")
+        c.tap("🗑 Delete recording"); dialogTap("Delete")
         assertTrue(db.naps().isEmpty())
         assertFalse(File(app.filesDir, "snores/$id").exists())
         assertTrue(c.get().isFinishing)
@@ -268,7 +268,7 @@ class NapActivityTest {
         val id = nap(end = null)
         SnoreService.runningNap = id
         val c = open(id)
-        assertFalse("🗑 Delete nap" in c.texts())
+        assertFalse("🗑 Delete recording" in c.texts())
         assertTrue(c.texts().none { it.startsWith("Stopped") })
     }
 

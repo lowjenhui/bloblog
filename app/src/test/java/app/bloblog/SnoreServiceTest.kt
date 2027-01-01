@@ -182,6 +182,29 @@ class SnoreServiceTest {
         assertEquals(0, db.naps().single().clipsDeleted)
     }
 
+    @Test fun thinningAClipThatWasNotSaved() {
+        snoreAt = List(121) { 10 + it * 62 }.toSet() // just over 30 s apart
+        fun from(k: Int) = (10L + k * 62) * HOP - SnoreRules.LEAD
+        // a folder in the second clip's place, so it can't be saved; id 1 is the first nap's
+        assertTrue(File(context.filesDir, "snores/1/${from(1)}.wav/x").mkdirs())
+        val before = mic.gate(1_000)
+        val after = mic.gate(10 + 120 * 62 + 30)
+        val service = start()
+        before.await()
+        val id = SnoreService.runningNap!!
+        assertEquals(1L, id)
+        // the fourth is already gone, as when the space limit took it
+        val store = ClipStore(context, db)
+        store.remove(db.clips(id).single { it.file.endsWith("/${from(3)}.wav") }.id)
+        before.open.countDown()
+        stopAt(after, service)
+
+        assertEquals(NapEnd.STOPPED, db.naps().single().end)
+        assertEquals(List(61) { "snores/$id/${from(2 * it)}.wav" }, db.clips(id).map { it.file })
+        assertEquals(61, File(context.filesDir, "snores/$id").listFiles()!!.count { it.isFile })
+        assertOver(service)
+    }
+
     @Test fun secondStartIgnored() {
         val gate = mic.gate(200)
         val service = start(who = 1)
@@ -196,11 +219,12 @@ class SnoreServiceTest {
         assertEquals(ms(201), db.naps().single().length)
     }
 
-    @Test fun stopsAtFourHours() {
+    @Test fun stopsAtTwelveHours() {
         val service = start()
         finish()
         val nap = db.naps().single()
         assertEquals(NapEnd.LIMIT, nap.end)
+        assertEquals(12L * 60 * 60 * 1000, SnoreRules.MAX_NAP_MS)
         assertTrue(nap.length >= SnoreRules.MAX_NAP_MS)
         assertTrue(nap.length < SnoreRules.MAX_NAP_MS + 500)
         assertOver(service)
@@ -315,7 +339,7 @@ class SnoreServiceTest {
             { mic.failAt = 200; start(); finish() },
             { scoringFailsAt = scored; start(); finish() },
             { SnoreService.newMic = { throw IllegalStateException() }; start(); finish() },
-            { start(); finish() }, // four hours
+            { start(); finish() }, // twelve hours
         )
         for (ending in endings) {
             mic = FakeMic(); SnoreService.newMic = { mic }; scoringFailsAt = Int.MAX_VALUE

@@ -174,8 +174,8 @@ class HomeTest {
         val p = db().me()!!.id
         add(p, now - hour, 6500); add(p, now - 400 * day, 6600)
         val t = listTexts(home())
-        val y = java.time.Instant.ofEpochMilli(now - hour).atZone(ZoneId.systemDefault()).year
-        assertTrue(t.containsAll(listOf((y - 1).toString(), y.toString(), thisMonth())))
+        fun year(at: Long) = java.time.Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).year.toString() // in early January, 400 days ago is two years back
+        assertTrue(t.containsAll(listOf(year(now - 400 * day), year(now - hour), thisMonth())))
         assertFalse(t.any { it.matches(Regex("[A-Z][a-z]{2} \\d{4}")) })
     }
 
@@ -425,26 +425,26 @@ class HomeTest {
         nap(me, napAt - day, snore = 3 * 60_000L)
         nap(second, napAt, snore = 30_000)
         val a = home()
-        assertTrue("Last nap Wed 30 Dec · 3 min" in listTexts(a))
+        assertTrue("Last recorded Wed 30 Dec · 3 min" in listTexts(a))
         a.selectTab(second); layOut(a)
-        assertTrue("Last nap Thu 31 Dec · under 1 min" in listTexts(a))
+        assertTrue("Last recorded Thu 31 Dec · under 1 min" in listTexts(a))
         nap(BOTH, napAt + day, snore = 9 * 60_000L)
         a.selectTab(second); layOut(a)
-        assertTrue("Last nap Fri 1 Jan · 9 min" in listTexts(a))
+        assertTrue("Last recorded Fri 1 Jan · 9 min" in listTexts(a))
         a.selectTab(me); layOut(a)
-        assertTrue("Last nap Fri 1 Jan · 9 min" in listTexts(a))
+        assertTrue("Last recorded Fri 1 Jan · 9 min" in listTexts(a))
     }
 
     @Test fun snoringRowBeforeFirstNap() {
         db()
-        assertTrue("Record a nap to hear if you snore." in listTexts(home()))
+        assertTrue("Record a nap or a night to hear if you snore." in listTexts(home()))
     }
 
     @Test fun snoringRowShowsLastNap() {
         nap(db().me()!!.id)
         val t = listTexts(home())
-        assertTrue("Last nap Thu 31 Dec · 14 min" in t)
-        assertFalse("Record a nap to hear if you snore." in t)
+        assertTrue("Last recorded Thu 31 Dec · 14 min" in t)
+        assertFalse("Record a nap or a night to hear if you snore." in t)
     }
 
     @Test fun recordButtonStarts() {
@@ -489,7 +489,7 @@ class HomeTest {
         db().updateNap(id, 23 * 60_000L, 8 * 60_000L, 0, NapEnd.LIMIT) // ends by itself
         SnoreService.runningNap = null
         idle(a)
-        assertTrue(listTexts(a).any { it.startsWith("Last nap ") && it.endsWith(" · 8 min") })
+        assertTrue(listTexts(a).any { it.startsWith("Last recorded ") && it.endsWith(" · 8 min") })
         assertTrue("Record snoring" in listTexts(a))
         assertSame("only the row is redrawn, so the list stays put", adapter, adapter(a))
     }
@@ -528,7 +528,7 @@ class HomeTest {
         nap(p, napAt, length = 0, end = null)
         val a = home()
         assertEquals(listOf(NapEnd.INTERRUPTED), db().naps().map { it.end })
-        assertTrue("Last nap Wed 30 Dec · 14 min" in listTexts(a))
+        assertTrue("Last recorded Wed 30 Dec · 14 min" in listTexts(a))
     }
 
     @Test fun snoringRowNotSwipeable() {
@@ -546,7 +546,7 @@ class HomeTest {
         val button = texted(a, "Record snoring")!!
         val title = texted(a, "Snoring")!!
         assertTrue("button under the title", button.top >= title.bottom)
-        for (v in listOf(title, button, texted(a, "Record a nap to hear if you snore.")!!))
+        for (v in listOf(title, button, texted(a, "Record a nap or a night to hear if you snore.")!!))
             assertTrue("${v.text} ${v.height} < ${v.layout.height}", v.height >= v.layout.height)
         assertTrue(button.height >= 48 * a.resources.displayMetrics.density)
     }

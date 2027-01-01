@@ -63,6 +63,7 @@ class NapRecorder(private val recogniser: Recogniser, private val sink: ClipSink
 
     private fun act(decisions: List<Decision>) = decisions.forEach {
         when (it) {
+            is Decision.Remove -> sink.remove(it.spec)
             is Decision.Save -> {
                 it.replaces?.let(sink::remove)
                 // shorter if the nap stopped or was blocked first

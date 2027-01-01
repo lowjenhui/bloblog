@@ -9,6 +9,8 @@ class ClipSpec(val from: Long, val kind: ClipKind, val score: Float, val loudnes
 
 sealed interface Decision {
     class Save(val spec: ClipSpec, val replaces: ClipSpec?) : Decision
+    /** A saved snore clip thinned out to make room. */
+    class Remove(val spec: ClipSpec) : Decision
 }
 
 /**
@@ -23,8 +25,11 @@ class SnoreRules {
     private var waitingSnore: ClipSpec? = null
     private var waitingOther: Waiting? = null
     private val others = mutableListOf<ClipSpec>()
-    private var snoreClips = 0
-    private var lastClipFrom: Long? = null
+    private var snores = mutableListOf<ClipSpec>() // the snore clips still kept
+
+    /** The least samples between the starts of two snore clips; doubles each time they are thinned. */
+    var clipGap = CLIP_SPACING
+        private set
     private var clearFrom = 0L // clips can't start before the end of the last block
     private var closedSamples = 0L
     private var stretchStart = 0L
@@ -45,8 +50,8 @@ class SnoreRules {
         if (s.snore >= SNORE_SCORE) {
             waitingOther = null // if still waiting, it is too near this snore
             count(start)
-            val spaced = lastClipFrom.let { it == null || from - it >= CLIP_SPACING }
-            if (waitingSnore == null && snoreClips < MAX_SNORE_CLIPS && spaced && from >= clearFrom && !speechIn(from)) {
+            val spaced = snores.lastOrNull().let { it == null || from - it.from >= clipGap }
+            if (waitingSnore == null && spaced && from >= clearFrom && !speechIn(from)) {
                 waitingSnore = ClipSpec(from, ClipKind.SNORE, s.snore, loudness)
             }
         } else if (standsOut(loudness) && from >= clearFrom && !speechIn(from) &&
@@ -92,9 +97,23 @@ class SnoreRules {
         val spec = waitingSnore ?: return
         waitingSnore = null
         if (speechIn(spec.from)) return
-        snoreClips++
-        lastClipFrom = spec.from
-        out.add(Decision.Save(spec, null))
+        snores.add(spec)
+        if (snores.size > MAX_SNORE_CLIPS) thin(spec, out)
+        if (snores.last() === spec) out.add(Decision.Save(spec, null))
+    }
+
+    /** Doubles the gap until a clip goes: the earliest stays, then each one too close to the last kept is dropped. */
+    private fun thin(new: ClipSpec, out: MutableList<Decision>) {
+        val all = snores
+        while (snores.size == all.size) {
+            clipGap *= 2
+            snores = mutableListOf<ClipSpec>().also { kept ->
+                for (s in all) if (kept.isEmpty() || s.from - kept.last().from >= clipGap) kept.add(s)
+            }
+        }
+        val kept = snores.toHashSet()
+        // the new clip was never saved, so there is nothing to remove
+        for (s in all) if (s !== new && s !in kept) out.add(Decision.Remove(s))
     }
 
     private fun decideOther(out: MutableList<Decision>) {
@@ -129,7 +148,7 @@ class SnoreRules {
         const val CLIP = 10 * SAMPLE_RATE
         const val LEAD = 2L * SAMPLE_RATE
         const val CLIP_SPACING = 30L * SAMPLE_RATE
-        const val MAX_SNORE_CLIPS = 60
+        const val MAX_SNORE_CLIPS = 120
 
         const val MAX_OTHER_CLIPS = 10
         const val OTHER_FROM_SNORE = 10L * SAMPLE_RATE
@@ -139,7 +158,7 @@ class SnoreRules {
 
         const val MAX_CLIP_BYTES = 200_000_000L
         const val MIN_FREE_BYTES = 500_000_000L
-        const val MAX_NAP_MS = 4L * 60 * 60 * 1000
+        const val MAX_NAP_MS = 12L * 60 * 60 * 1000
         const val MIN_NAP_MS = 60_000L
 
         private const val SPEECH_MEMORY = 20L * SAMPLE_RATE // longer than any clip waits
