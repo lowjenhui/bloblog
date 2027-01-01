@@ -144,6 +144,7 @@ class MainActivity : ComponentActivity() {
         if (ThemePrefs.get(this) != createdTheme) return recreate()
         scanState = Scanner.start(this)
         ScanKeepJob.ensure(this)
+        Bedtime.schedule(this) // force-stop clears alarms
         val db = Db.get(this)
         db.closeInterruptedNaps(SnoreService.runningNap).forEach(ClipStore(this, db)::deleteNap)
         render()

@@ -129,11 +129,12 @@ internal fun captureLog(weightCentiKg: Int, mode: PeopleMode, refs: Map<Long, In
     return "saved ${kg(weightCentiKg)} kg · mode $mode · refs $shown → ${personId?.let { names[it] } ?: "unassigned"}"
 }
 
-/** System-held scans don't survive a reboot or an app update, so re-register them. */
+/** System-held scans and alarms don't survive a reboot or an app update, so set them again. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         // Any app can send an explicit intent, and repeated scan starts get throttled.
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        Bedtime.schedule(context)
         val state = Scanner.start(context)
         ScanKeepJob.ensure(context)
         // A missing permission needs the app opened; the rest can clear by themselves.

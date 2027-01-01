@@ -132,12 +132,15 @@ class SnoreService : Service() {
             val s = Session(Db.get(this).startNap(intent.getLongExtra(EXTRA_WHO, BOTH), now), now, lock)
             session = s
             runningNap = s.napId
+            Bedtime.dismiss(this)
+            SnoreTile.refresh(this)
             worker = Thread({ record(s) }, "nap").also { it.start() }
         } catch (e: Exception) {
             Log.w(TAG, "Nap not started", e)
             lock?.release()
             session = null
             runningNap = null
+            SnoreTile.refresh(this)
             problem = Problem.NO_MICROPHONE
             end()
         }
@@ -228,6 +231,7 @@ class SnoreService : Service() {
                     problem = why
                     runningNap = null
                     session = null
+                    SnoreTile.refresh(app)
                     if (!destroyed) end()
                 }
             }

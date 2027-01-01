@@ -3,6 +3,13 @@ package app.bloblog
 import android.Manifest
 import android.app.Application
 import android.app.Notification
+import java.time.LocalTime
+import org.robolectric.util.ReflectionHelpers
+import org.junit.Assert.assertSame
+import android.content.DialogInterface
+import android.app.TimePickerDialog
+import android.app.StatusBarManager
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -39,6 +46,8 @@ import java.util.Locale
 class SnoreActivityTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private lateinit var db: Db
+    private val realAdd = SnoreTile.requestAdd
+    private val sdk = android.os.Build.VERSION.SDK_INT
     private val at = LocalDateTime.of(2026, 12, 31, 14, 10).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     @Before fun fresh() {
@@ -53,6 +62,8 @@ class SnoreActivityTest {
     }
 
     @After fun clean() {
+        SnoreTile.requestAdd = realAdd
+        ReflectionHelpers.setStaticField(android.os.Build.VERSION::class.java, "SDK_INT", sdk)
         SnoreService.runningNap = null
         SnoreService.problem = null
     }
@@ -309,6 +320,163 @@ class SnoreActivityTest {
         assertEquals(SnoreActivity::class.java.name, intent.component!!.className)
         val flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         assertEquals(flags, intent.flags and flags)
+    }
+
+    private fun ActivityController<SnoreActivity>.tileTap() {
+        pause().newIntent(SnoreActivity.startIntent(app)).resume(); idle() // as Android delivers it
+    }
+
+    @Test fun startWhileScreenIsOpen() {
+        val c = open()
+        assertTrue(started().isEmpty())
+        c.tileTap()
+        assertEquals(listOf(1L), whoStarted())
+        c.tileTap() // a second tap
+        c.recreate(); idle()
+        assertTrue(started().isEmpty())
+    }
+
+    @Test fun startWhileScreenIsPausedWaitsUntilItIsOnScreen() {
+        val c = open()
+        c.pause().stop()
+        c.newIntent(SnoreActivity.startIntent(app)); idle()
+        assertTrue(started().isEmpty()) // not on screen yet
+        c.restart().start().resume(); idle()
+        assertEquals(listOf(1L), whoStarted())
+    }
+
+    @Test fun twoTapsAskOnce() {
+        two()
+        val c = open()
+        c.tileTap()
+        c.tileTap()
+        assertEquals(1, showing().size)
+        assertTrue("Who's sleeping?" in dialogTexts())
+        dialogTap("Alex")
+        assertEquals(listOf(1L), whoStarted())
+    }
+
+    @Test fun startWhileScreenIsOpenAsksForTheMicrophone() {
+        shadowOf(app).denyPermissions(Manifest.permission.RECORD_AUDIO)
+        val c = open()
+        c.tileTap()
+        assertTrue("Continue" in dialogTexts())
+        assertTrue(started().isEmpty())
+    }
+
+    @Test fun startWhileRecordingDoesNothing() {
+        two()
+        SnoreService.runningNap = nap(length = 0, end = null)
+        val c = open(start = true)
+        c.tileTap()
+        assertTrue(showing().isEmpty())
+        assertTrue(started().isEmpty())
+    }
+
+    @Test fun reopenedFromRecentsDoesNotStart() {
+        val intent = SnoreActivity.startIntent(app).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+        Robolectric.buildActivity(SnoreActivity::class.java, intent).setup()
+        idle()
+        assertTrue(started().isEmpty())
+    }
+
+    @Test fun addRowOnlyOnAndroid13() {
+        assertTrue("Add a Quick Settings button ›" in open().texts())
+        ReflectionHelpers.setStaticField(android.os.Build.VERSION::class.java, "SDK_INT", 32)
+        assertFalse("Add a Quick Settings button ›" in open().texts())
+    }
+
+    @Test fun addRowGoesOnceAdded() {
+        var answer: ((Int) -> Unit)? = null
+        SnoreTile.requestAdd = { _, done -> answer = done }
+        val row = "Add a Quick Settings button ›"
+        val c = open()
+        c.tap(row)
+        answer!!(StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED); idle()
+        assertTrue(row in c.texts())
+        for (result in listOf(StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED, StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED)) {
+            app.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().clear().commit()
+            val screen = open()
+            screen.tap(row)
+            answer!!(result); idle()
+            assertFalse(row in screen.texts())
+            assertFalse(row in open().texts())
+        }
+    }
+
+    private val notifications get() = app.getSystemService(NotificationManager::class.java)
+    private fun picker() = ShadowDialog.getLatestDialog() as TimePickerDialog
+    private fun pick(hour: Int, minute: Int) {
+        picker().updateTime(hour, minute)
+        picker().getButton(DialogInterface.BUTTON_POSITIVE).performClick(); idle()
+    }
+
+    @Test fun reminderRowSetsChangesAndTurnsOff() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val c = open()
+        assertTrue(c.texts().containsAll(listOf("Bedtime reminder", "Off")))
+        c.tap("Bedtime reminder")
+        assertEquals(22, shadowOf(picker()).hourOfDay)
+        assertEquals(30, shadowOf(picker()).minute)
+        pick(21, 5)
+        assertEquals(LocalTime.of(21, 5), Bedtime.get(app))
+        assertTrue("21:05" in c.texts())
+        c.tap("Bedtime reminder")
+        assertTrue(dialogTexts().containsAll(listOf("Change time", "Turn off", "Cancel")))
+        dialogTap("Change time")
+        assertEquals(21, shadowOf(picker()).hourOfDay)
+        assertEquals(5, shadowOf(picker()).minute)
+        pick(23, 0)
+        assertTrue("23:00" in c.texts())
+        c.tap("Bedtime reminder")
+        dialogTap("Turn off")
+        assertNull(Bedtime.get(app))
+        assertTrue("Off" in c.texts())
+    }
+
+    @Test fun askingForNotificationsThenSetting() {
+        val c = open()
+        c.tap("Bedtime reminder")
+        pick(22, 30)
+        assertNull(Bedtime.get(app))
+        val asked = shadowOf(c.get()).lastRequestedPermission
+        assertEquals(Manifest.permission.POST_NOTIFICATIONS, asked.requestedPermissions.single())
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        c.get().onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, intArrayOf(PackageManager.PERMISSION_GRANTED))
+        idle()
+        assertEquals(LocalTime.of(22, 30), Bedtime.get(app))
+        assertTrue("22:30" in c.texts())
+    }
+
+    @Test fun refusedNotificationsKeepItOff() {
+        val message = "Turn on notifications to get a reminder."
+        val c = open()
+        c.tap("Bedtime reminder")
+        pick(22, 30)
+        val asked = shadowOf(c.get()).lastRequestedPermission
+        c.get().onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, intArrayOf(PackageManager.PERMISSION_DENIED))
+        idle()
+        assertNull(Bedtime.get(app))
+        assertTrue("Off" in c.texts())
+        assertEquals(message, c.get().rows.lastMessage)
+        // allowed, but turned off for the app
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        shadowOf(notifications).setNotificationsEnabled(false)
+        val again = open()
+        again.tap("Bedtime reminder")
+        pick(22, 30)
+        assertNull(Bedtime.get(app))
+        assertEquals(message, again.get().rows.lastMessage)
+        shadowOf(notifications).setNotificationsEnabled(true)
+    }
+
+    @Test fun rowsAreNotRebuiltWhileRecording() {
+        SnoreService.runningNap = nap(start = System.currentTimeMillis() - 60_000, length = 0, end = null)
+        val c = open()
+        fun row() = views(c.get().window.decorView).first { it is TextView && it.text.toString() == "Bedtime reminder" }
+        val before = row()
+        idle(10_000)
+        assertSame(before, row())
     }
 
     @Test fun tapTargetsAtLeast48dp() {

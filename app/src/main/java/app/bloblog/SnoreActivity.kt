@@ -1,16 +1,22 @@
 package app.bloblog
 
 import android.Manifest
+import android.app.Dialog
+import android.app.PendingIntent
+import android.app.StatusBarManager
+import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.text.format.DateFormat
 import android.util.Log
 import android.view.Gravity
 import android.view.View
@@ -23,6 +29,7 @@ import androidx.appcompat.app.AlertDialog
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.time.Instant
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -30,6 +37,8 @@ import java.util.Locale
 private const val WHY_MICROPHONE = "Blob-log listens for snores while you sleep. It keeps short clips on this phone and throws the rest away. Make sure anyone sleeping near you is happy with that."
 internal const val POLL_MS = 250L
 private const val REFRESH_MS = 5_000L
+private val DEFAULT_BEDTIME = LocalTime.of(22, 30) // where the picker starts
+private val clockFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 
 /** Snoring time: whole minutes, rounded down, and from an hour up like [lengthText]. */
 fun minText(ms: Long): String = if (ms in 1_000 until 60_000) "under 1 min" else lengthText(ms)
@@ -41,7 +50,6 @@ fun lengthText(ms: Long): String {
 }
 
 private val dayFmt = DateTimeFormatter.ofPattern("EEE d MMM · HH:mm", Locale.ENGLISH)
-private val clockFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 internal fun dayText(ms: Long): String = dayFmt.format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
 internal fun clockText(ms: Long): String = clockFmt.format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
 
@@ -122,6 +130,10 @@ class SnoreActivity : ComponentActivity() {
     private lateinit var list: LinearLayout
     private var status: TextView? = null
     private var dialog: AlertDialog? = null
+    private lateinit var extras: LinearLayout
+    private var shownExtras: Extras? = null
+    private var reminderDialog: Dialog? = null
+    private var wanted: LocalTime? = null // the time to set once notifications are allowed
     private var asking = false // the system's microphone prompt is up
     private var starting = false // the service was asked, and hasn't answered
     private var startedAt = 0L
@@ -129,11 +141,18 @@ class SnoreActivity : ComponentActivity() {
     private var renderedAt = 0L
     private var shownList: List<NapRow>? = null
 
+    private data class Extras(val bedtime: LocalTime?, val addTile: Boolean)
     private data class NapRow(val id: Long, val head: String, val line: String, val end: String?)
 
     private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         asking = false
         if (granted) askWho() else refused()
+    }
+
+    private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val time = wanted ?: return@registerForActivityResult
+        wanted = null
+        if (granted && Bedtime.allowed(this)) setBedtime(time) else notificationsRefused()
     }
 
     private val poll = object : Runnable {
@@ -148,21 +167,42 @@ class SnoreActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         asking = savedInstanceState?.getBoolean("asking") == true
         starting = savedInstanceState?.getBoolean("starting") == true
+        wanted = savedInstanceState?.getString("wanted")?.let(LocalTime::parse)
         startedAt = SystemClock.elapsedRealtime()
+        if (savedInstanceState != null) intent.removeExtra(EXTRA_START) // acted on before the screen was rebuilt
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(16)) }
         top = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        extras = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(titleBar("Snoring"))
         col.addView(top, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+        col.addView(extras, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
         col.addView(list, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
         setContentView(ScrollView(this).apply { id = android.R.id.list; fitsSystemWindows = true; addView(col) })
-        if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_START, false)) record()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent) // acted on in onResume
+    }
+
+    /** `Record snoring` from Quick Settings, the reminder or Home: once, and only with the screen up. */
+    override fun onResume() {
+        super.onResume()
+        if (!intent.getBooleanExtra(EXTRA_START, false)) return
+        intent.removeExtra(EXTRA_START)
+        // reopening from Recents brings the old intent back, and that is no tap
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 || asking) return
+        dialog?.dismiss() // whatever was open, start afresh: never two of them
+        reminderDialog?.dismiss()
+        record()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean("asking", asking)
         outState.putBoolean("starting", starting)
+        wanted?.let { outState.putString("wanted", it.toString()) }
     }
 
     override fun onStart() {
@@ -181,6 +221,7 @@ class SnoreActivity : ComponentActivity() {
 
     override fun onDestroy() {
         dialog?.dismiss()
+        reminderDialog?.dismiss()
         super.onDestroy()
     }
 
@@ -250,7 +291,74 @@ class SnoreActivity : ComponentActivity() {
         renderedAt = SystemClock.elapsedRealtime()
         val nap = naps.firstOrNull { it.id == running }
         status?.text = "${lengthText(sinceStart(nap))} · ${minText(nap?.snoreMs ?: 0)} snoring"
+        buildExtras()
         buildList(naps, db, running)
+    }
+
+    /** The reminder and the Quick Settings button, rebuilt only when they change. */
+    private fun buildExtras() {
+        val wanted = Extras(Bedtime.get(this), Build.VERSION.SDK_INT >= 33 && !SnoreTile.added(this))
+        if (wanted == shownExtras) return
+        shownExtras = wanted
+        extras.removeAllViews()
+        extras.addView(settingRow(::bedtimeTapped).apply {
+            addView(label("Bedtime reminder", 14f, R.attr.bl_text), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+            addView(label(wanted.bedtime?.let(clockFmt::format) ?: "Off", 14f, R.attr.bl_textMuted))
+        })
+        if (!wanted.addTile) return
+        extras.addView(View(this).apply { fill(R.attr.bl_divider) }, LinearLayout.LayoutParams(-1, dp(1)))
+        extras.addView(settingRow(::addTile).apply {
+            addView(label("Add a Quick Settings button ›", 14f, R.attr.bl_text))
+        })
+    }
+
+    private fun settingRow(onClick: () -> Unit) = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(48); setPadding(0, dp(12), 0, dp(12))
+        obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground)).run { foreground = getDrawable(0); recycle() }
+        setOnClickListener { onClick() }
+    }
+
+    private fun addTile() = SnoreTile.requestAdd(this) { result ->
+        if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ||
+            result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED
+        ) {
+            SnoreTile.setAdded(this, true)
+            buildExtras()
+        }
+    }
+
+    private fun bedtimeTapped() {
+        if (reminderDialog?.isShowing == true) return
+        val time = Bedtime.get(this) ?: return pickTime(DEFAULT_BEDTIME)
+        reminderDialog = MaterialAlertDialogBuilder(this)
+            .setTitle("Bedtime reminder")
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Turn off") { _, _ -> setBedtime(null) }
+            .setPositiveButton("Change time") { _, _ -> pickTime(time) }
+            .show()
+            .also { it.fillConfirm() }
+    }
+
+    private fun pickTime(from: LocalTime) {
+        reminderDialog = TimePickerDialog(
+            this, { _, hour, minute -> chosen(LocalTime.of(hour, minute)) },
+            from.hour, from.minute, DateFormat.is24HourFormat(this),
+        ).also { it.show() }
+    }
+
+    private fun chosen(time: LocalTime) {
+        if (Bedtime.allowed(this)) return setBedtime(time)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            wanted = time
+            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else notificationsRefused()
+    }
+
+    private fun notificationsRefused() = rows.toast("Turn on notifications to get a reminder.", null)
+
+    private fun setBedtime(time: LocalTime?) {
+        Bedtime.set(this, time)
+        buildExtras()
     }
 
     private fun sinceStart(nap: Nap?) = if (nap == null) 0 else (System.currentTimeMillis() - nap.startedAt).coerceAtLeast(0)
@@ -314,5 +422,15 @@ class SnoreActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_START = "start"
+        // its own action, so its PendingIntent isn't the recording notification's
+        private const val ACTION_RECORD = "app.bloblog.RECORD"
+
+        /** Opens this screen and starts recording, as a tap on `Record snoring` does. */
+        fun startIntent(c: Context): Intent = Intent(c, SnoreActivity::class.java).setAction(ACTION_RECORD)
+            .putExtra(EXTRA_START, true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
+        internal fun startPendingIntent(c: Context): PendingIntent =
+            PendingIntent.getActivity(c, 0, startIntent(c), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 }

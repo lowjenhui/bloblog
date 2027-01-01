@@ -68,5 +68,20 @@
         </receiver>
 
         <service android:name=".SnoreService" android:exported="false" android:foregroundServiceType="microphone" />
+
+        <service android:name=".SnoreTile" android:exported="true" android:label="Record snoring"
+            android:icon="@drawable/ic_tile_snore" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+
+        <receiver android:name=".BedtimeReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>
