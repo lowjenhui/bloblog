@@ -16,7 +16,7 @@ Step on the scale and the weight lands in Health Connect. You don't even have to
 - Three themes: Colourful, Calm and Dark
 - Only the owner's readings are written to Health Connect. Anything that isn't close, such as a guest or a bag, is held back and the app asks "Whose weigh-in?"
 - Download all weigh-ins as a CSV file from Settings → Data, and restore them from it
-- Snore recording from naps: counts snoring minutes and keeps short clips to play back, labelled with who was napping. New, and **not yet tried on a phone**
+- Snore recording for a nap or a whole night (up to 12 hours): counts snoring minutes and keeps short clips to play back, labelled with who was sleeping. Start it with a Quick Settings button, or from an optional bedtime reminder. New, and **not yet tried on a phone**
 
 Body fat isn't supported: this scale doesn't broadcast impedance (see `SPEC.md`, known gap 1).
 
@@ -70,7 +70,7 @@ This writes a shrunk APK of about 12 MB (most of it the snore recogniser) to `ap
 - **USB or wireless debugging:** `adb install -r app/build/outputs/apk/release/app-release.apk`
 - **No cable:** copy the APK to the phone (e.g. via Google Drive), open it, and allow "install unknown apps" when asked.
 
-On first launch the app asks for your name and current weight, then for Bluetooth, notification and Health Connect permissions. Step on the scale and the weigh-in appears. The microphone is only asked for when you first record a nap.
+On first launch the app asks for your name and current weight, then for Bluetooth, notification and Health Connect permissions. Step on the scale and the weigh-in appears. The microphone is only asked for when you first record.
 
 **Keep your data safe:** updates must be signed with the same key as the installed app. If you rebuild on another computer, Android will refuse the update and you'd have to uninstall, which deletes your weigh-ins. Cloud backup is off, so keep a copy yourself:
 
@@ -78,7 +78,7 @@ On first launch the app asks for your name and current weight, then for Bluetoot
 2. **Reinstall**, and enter your name (spelled as before) and weight when asked.
 3. **Restore:** Settings → Data → `Restore weigh-ins (CSV)` and pick the file. Weigh-ins already there are skipped. Don't edit and re-save the file in a spreadsheet first: it may change the formats and be rejected.
 
-The file holds weigh-ins only. Naps and snore clips are lost when you uninstall.
+The file holds weigh-ins only. Recordings and snore clips are lost when you uninstall.
 
 ## Is my scale supported?
 
@@ -100,7 +100,7 @@ If it prints `mfr 0xffff: aa bb …` lines with a sensible weight, the app shoul
 
 Readings stay on the phone: in the app's database, and in Health Connect for the owner. The app reads nothing from Health Connect and makes no network calls. It doesn't request internet permission. Weigh-ins are left out of Google cloud backup; moving to a new phone by direct transfer may bring them along.
 
-If you record a nap, Blob-log uses the microphone and keeps short clips on this phone. Nothing is recorded unless you start it. Clips are left out of cloud backup and direct transfer. Ask anyone napping with you first.
+If you record your sleep, Blob-log uses the microphone and keeps short clips on this phone. Nothing is recorded unless you start it. Clips are left out of cloud backup and direct transfer. Ask anyone sleeping near you first.
 
 ## Credits
 

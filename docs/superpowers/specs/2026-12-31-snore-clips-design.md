@@ -1,6 +1,6 @@
 # Snore clips from solo naps: Design
 
-**Status:** built, to be tested on the phone. Approved by the owner, 2026-12-31, with LiteRT. The boost in rule 1 and the two extra columns in section 6 were added while planning. Plan: [2026-12-31-snore-clips.md](../../plans/2026-12-31-snore-clips.md). Base spec: [SPEC.md](../../../SPEC.md). Look and feel: [DESIGN.md](../../../DESIGN.md). Times and numbers in the examples are made up.
+**Status:** built, to be tested on the phone. Its limits and wording are updated by [2027-01-01-whole-nights-design.md](2027-01-01-whole-nights-design.md). Approved by the owner, 2026-12-31, with LiteRT. The boost in rule 1 and the two extra columns in section 6 were added while planning. Plan: [2026-12-31-snore-clips.md](../../plans/2026-12-31-snore-clips.md). Base spec: [SPEC.md](../../../SPEC.md). Look and feel: [DESIGN.md](../../../DESIGN.md). Times and numbers in the examples are made up.
 
 ## 1. Why
 When two people share a room, the phone's own snore detection can't say whose snoring it heard. The owner wants to track each person's snoring and compare nights.

@@ -44,11 +44,24 @@ Built after the list above, and never run on a phone. Build from the branch that
 - [ ] At least 9 in 10 snore clips are snores, and no more than 1 of the other sounds is. If not, adjust the 0.3 score and repeat.
 - [ ] Snoring minutes look right against a separate recording of one nap, made on another device.
 - [ ] One nap with the fan or air conditioning on, and one without. Compare.
-- [ ] A call during a nap: the nap says how long the microphone was blocked, and carries on.
-- [ ] `Stop` from the notification ends the nap and saves it.
-- [ ] Force-stop during a nap, then reopen: it reads `Stopped early at …`.
+- [ ] A call during a nap: the recording says how long the microphone was blocked, and carries on.
+- [ ] `Stop` from the notification ends the recording and saves it.
+- [ ] Force-stop during a recording, then reopen: it reads `Stopped early at …`.
 - [ ] A normal weigh-in is still caught while recording.
 - [ ] Clips play and are loud enough to hear.
 - [ ] The Home row changes to `Stop` and back without reopening the app.
+
+## G. Whole nights, Quick Settings button and bedtime reminder
+
+Built after section F, and never run on a phone. Build from the branch that has it. The database stays at version 5.
+
+- [ ] A full night with the screen locked records to the end.
+- [ ] Its clips come from all parts of the night.
+- [ ] Note the battery drop for a night plugged in, and for one not plugged in.
+- [ ] `Add a Quick Settings button ›` adds the button, and the row goes away. (On Android 12, add it from the Quick Settings edit screen.)
+- [ ] The button starts and stops a recording, also from the lock screen. It is lit with `Listening` while recording.
+- [ ] With the Snoring screen already open, tapping the button still starts.
+- [ ] The bedtime reminder comes at about the right time, and tapping it starts.
+- [ ] The reminder still comes after restarting the phone.
 
 If something fails, note what the screen said, and run `adb logcat -s Bloblog` if a computer is at hand.

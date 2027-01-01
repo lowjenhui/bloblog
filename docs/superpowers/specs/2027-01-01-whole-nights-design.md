@@ -1,6 +1,6 @@
 # Whole nights, a quick start and a bedtime reminder: Design
 
-**Status:** approved by the owner, 2027-01-01. Extends [2026-12-31-snore-clips-design.md](2026-12-31-snore-clips-design.md); what isn't mentioned here stays as it is there. Times are made up.
+**Status:** built, to be tested on the phone. The owner approved the outline (quick start, reminder, 12 hours, clips spread across the night) on 2027-01-01; the details here are Claude's choices. Extends [2026-12-31-snore-clips-design.md](2026-12-31-snore-clips-design.md); what isn't mentioned here stays as it is there. Times are made up.
 
 ## 1. Why
 The owner wants an easy way to record when either person naps or sleeps. Recording stops after 4 hours and the clip limit can be used up early in a night, so only naps work today.

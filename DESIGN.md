@@ -105,7 +105,9 @@ Intentional exceptions: the "Whose?" row sits **−1** above its slot so it cove
 - **Lists:** row text is inset 16 from the screen edge, and so are the dividers, on both sides. A `divider` goes under each row **except the last** (History, People, the bottom sheet). A highlighted row (a "Whose?" weigh-in) has a full-bleed `notice` background, edge to edge, with square corners. It sits 1 higher so it covers the divider above it, and its text stays at 16.
 - **Show more row:** under the 5th History row, a plain text row: 14 `text-muted` `Show N more ▾`, inset 16 like the row text, 48 tall, no fill and no divider. It is a low-emphasis action, so it must not look like a chip. One tap shows the whole month.
 - **Snoring row** (Home): a 16 bold title with a filled pill (`select` / `on-select`) on the right, over a 14 `text-muted` line ending in `›`. 16 side padding. Large text puts the pill under the title. The whole row is tappable.
-- **Nap clips:** plain rows with dividers: `▶` and the time, then a chip for the mark. In a nap with both, chips for who sit under the row. Large text puts the mark under the time.
+- **Snore clips:** plain rows with dividers: `▶` and the time, then a chip for the mark. In a recording with both, chips for who sit under the row. Large text puts the mark under the time.
+- **Snoring screen rows:** between the record button and the list of recordings, 48 tall with 12 top and bottom: `Bedtime reminder` with `Off` or the time in `text-muted` on the right, then a divider and `Add a Quick Settings button ›` while it applies. The reminder uses Android's time picker.
+- **Quick Settings button and reminder icon:** one single-colour vector, tinted by Android. The button is lit while recording.
 - **Toast:** a `text`-coloured background with white text, 16 radius, and the scale-blob sticker at 36.
 - **Dialogs:** 24 radius and 24 padding. Like bottom sheets, they are plain white in Colourful and Calm, so `surface-grey` chips show on them. The confirm button is a filled pill. The Delete button uses `danger`. "Delete weigh-in" in the row sheet is plain `text` with the bin icon, so it isn't mistaken for the second person's pink.
 
